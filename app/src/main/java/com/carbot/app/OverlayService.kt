@@ -1,0 +1,152 @@
+package com.carbot.app
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.IBinder
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewOutlineProvider
+import android.view.WindowManager
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.widget.FrameLayout
+import kotlin.math.abs
+
+class OverlayService : Service() {
+    private lateinit var wm: WindowManager
+    private var container: FrameLayout? = null
+    private var webView: WebView? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        startForegroundNotice()
+        showBubble()
+    }
+
+    private fun startForegroundNotice() {
+        val channelId = "carbot_overlay"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
+                NotificationChannel(channelId, "Car Bot", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, channelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val note = builder
+            .setContentTitle("Car Bot")
+            .setContentText("פעיל מעל המסך")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .build()
+        startForeground(1, note)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    private fun showBubble() {
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val sizePx = (130 * resources.displayMetrics.density).toInt()
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+        val params = WindowManager.LayoutParams(
+            sizePx,
+            sizePx,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 24
+            y = 120
+        }
+
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+        }
+
+        val wv = WebView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            loadUrl("file:///android_asset/carbot.html")
+        }
+        frame.addView(wv, FrameLayout.LayoutParams(sizePx, sizePx))
+
+        val touchCatcher = View(this)
+        var startX = 0
+        var startY = 0
+        var touchX = 0f
+        var touchY = 0f
+        var moved = false
+        touchCatcher.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = params.x
+                    startY = params.y
+                    touchX = ev.rawX
+                    touchY = ev.rawY
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (touchX - ev.rawX).toInt()
+                    val dy = (ev.rawY - touchY).toInt()
+                    if (abs(dx) > 10 || abs(dy) > 10) moved = true
+                    params.x = startX + dx
+                    params.y = startY + dy
+                    wm.updateViewLayout(frame, params)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        val open = Intent(this, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                        startActivity(open)
+                        stopSelf()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        frame.addView(touchCatcher, FrameLayout.LayoutParams(sizePx, sizePx))
+
+        wm.addView(frame, params)
+        container = frame
+        webView = wv
+    }
+
+    override fun onDestroy() {
+        container?.let { runCatching { wm.removeView(it) } }
+        webView?.destroy()
+        container = null
+        webView = null
+        super.onDestroy()
+    }
+}

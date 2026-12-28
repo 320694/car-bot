@@ -21,6 +21,7 @@ import android.webkit.WebViewClient
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var musicIdx = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,21 +96,101 @@ class MainActivity : Activity() {
     }
 
     inner class CarBridge {
+        private fun launchWithBubble(intent: Intent) {
+            if (Settings.canDrawOverlays(this@MainActivity)) {
+                val svc = Intent(this@MainActivity, OverlayService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(svc)
+                } else {
+                    startService(svc)
+                }
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        }
+
+        private fun collectMusicIntents(): List<Intent> {
+            val list = mutableListOf<Intent>()
+            val seen = mutableSetOf<String>()
+            listOf("org.videolan.vlc", "com.spotify.music").forEach { pkg ->
+                packageManager.getLaunchIntentForPackage(pkg)?.let {
+                    if (seen.add(pkg)) list.add(it)
+                }
+            }
+            val musicQuery = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC)
+            packageManager.queryIntentActivities(musicQuery, 0).forEach { info ->
+                val pkg = info.activityInfo.packageName
+                if (seen.add(pkg)) {
+                    packageManager.getLaunchIntentForPackage(pkg)?.let { list.add(it) }
+                }
+            }
+            return list
+        }
+
         @JavascriptInterface
         fun openApp(pkg: String) {
             runOnUiThread {
-                val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return@runOnUiThread
-                if (Settings.canDrawOverlays(this@MainActivity)) {
-                    val svc = Intent(this@MainActivity, OverlayService::class.java)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        startForegroundService(svc)
-                    } else {
-                        startService(svc)
-                    }
-                }
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(launch)
+                val launch = packageManager.getLaunchIntentForPackage(pkg)
+                    ?: collectMusicIntents().firstOrNull()
+                    ?: return@runOnUiThread
+                launchWithBubble(launch)
             }
+        }
+
+        @JavascriptInterface
+        fun nextMusicPlayer() {
+            runOnUiThread {
+                val players = collectMusicIntents()
+                if (players.isEmpty()) return@runOnUiThread
+                musicIdx = (musicIdx + 1) % players.size
+                launchWithBubble(players[musicIdx])
+            }
+        }
+
+        @JavascriptInterface
+        fun openAppByName(rawQuery: String): Boolean {
+            val clean = rawQuery.trim().lowercase()
+                .removePrefix("את ")
+                .removePrefix("אפליקציית ")
+                .removePrefix("אפליקציה ")
+                .trim()
+            if (clean.isEmpty()) return false
+
+            val aliases = mapOf(
+                "וויז" to "waze",
+                "ווייז" to "waze",
+                "ספוטיפיי" to "spotify",
+                "יוטיוב" to "youtube",
+                "יוטוב" to "youtube",
+                "וואטסאפ" to "whatsapp",
+                "ווטסאפ" to "whatsapp",
+                "טלגרם" to "telegram",
+                "כרום" to "chrome",
+                "דפדפן" to "chrome",
+                "מפות" to "maps",
+                "גוגל מפות" to "maps",
+                "הגדרות" to "settings",
+                "רדיו" to "radio",
+                "בלוטוס" to "bluetooth"
+            )
+            val needle = aliases[clean] ?: clean
+
+            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = packageManager.queryIntentActivities(launcherIntent, 0)
+            val best = apps.firstOrNull { info ->
+                val label = info.loadLabel(packageManager).toString().lowercase()
+                val pkg = info.activityInfo.packageName.lowercase()
+                label == clean || label == needle || pkg == needle
+            } ?: apps.firstOrNull { info ->
+                val label = info.loadLabel(packageManager).toString().lowercase()
+                val pkg = info.activityInfo.packageName.lowercase()
+                label.contains(clean) || label.contains(needle) || pkg.contains(needle)
+            } ?: return false
+
+            val targetPkg = best.activityInfo.packageName
+            val launch = packageManager.getLaunchIntentForPackage(targetPkg) ?: return false
+            runOnUiThread { launchWithBubble(launch) }
+            return true
         }
     }
 }

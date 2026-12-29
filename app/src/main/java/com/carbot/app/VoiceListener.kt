@@ -14,7 +14,8 @@ import android.speech.SpeechRecognizer
 class VoiceListener(
     private val context: Context,
     private val onText: (String) -> Unit,
-    private val onStatus: (Boolean) -> Unit
+    private val onStatus: (Boolean) -> Unit,
+    private val onRms: (Float) -> Unit = {}
 ) {
     companion object {
         // Set by the microphone button; the bubble reads it too.
@@ -93,7 +94,7 @@ class VoiceListener(
 
             override fun onReadyForSpeech(params: Bundle?) { onStatus(true) }
             override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onRmsChanged(rmsdB: Float) { onRms(rmsdB) }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onPartialResults(partialResults: Bundle?) {}

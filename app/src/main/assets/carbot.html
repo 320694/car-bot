@@ -85,6 +85,63 @@ let blink = 0, blinkPhase = 0, blinkDuration = 170;
 let nextBlink = performance.now() + 2400;
 let swayX = 0, swayY = 0, goalSwayX = 0, goalSwayY = 0, wasStopped = true;
 let lastFrame = performance.now();
+let audioBaseline = null;
+let previousAudioLevel = null;
+let micIgnoreUntil = 0;
+let noiseCooldownUntil = 0;
+
+function onMediaVolumeChanged() {
+  micIgnoreUntil = performance.now() + 1500;
+}
+
+function onMediaVolumeChange(direction) {
+  const now = performance.now();
+  if (direction === 'loud') {
+    lockedDone = false;
+    mood = 'earmuffs';
+    manualUntil = now + 2600;
+    markActive();
+  } else if (direction === 'low') {
+    lockedDone = false;
+    mood = 'relief';
+    manualUntil = now + 2200;
+    markActive();
+  }
+}
+
+function onAudioLevel(rms) {
+  const level = Number(rms);
+  if (!Number.isFinite(level)) return;
+
+  const now = performance.now();
+  if (audioBaseline === null) {
+    audioBaseline = level;
+    previousAudioLevel = level;
+    return;
+  }
+
+  const baselineDelta = level - audioBaseline;
+  const recentDelta = level - previousAudioLevel;
+  if (now < micIgnoreUntil) {
+    audioBaseline += (level - audioBaseline) * 0.25;
+    previousAudioLevel = level;
+    return;
+  }
+
+  if (level >= 5.5 && baselineDelta >= 3.2 && recentDelta >= 1.2 && now >= noiseCooldownUntil) {
+    lockedDone = false;
+    mood = 'earmuffs';
+    manualUntil = now + 2600;
+    noiseCooldownUntil = now + 8000;
+    markActive();
+  }
+
+  if (level <= audioBaseline + 1.5) {
+    const adaptation = level < audioBaseline ? 0.18 : 0.03;
+    audioBaseline += (level - audioBaseline) * adaptation;
+  }
+  previousAudioLevel = level;
+}
 
 function clampNum(v, min, max, fallback) {
   const n = Number(v);
@@ -485,6 +542,18 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
     return;
   }
 
+  if (mood === 'relief') {
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = r * 0.14;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.64, r * 0.08);
+    ctx.quadraticCurveTo(0, r * 0.46, r * 0.64, r * 0.08);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
   let wakeOpen = 1;
   if (mood === 'waking') {
     const wt = Math.min(1, Math.max(0, (now - wakeAt) / WAKE_MS));
@@ -571,6 +640,27 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   ctx.restore();
 }
 
+function drawEarmuffs(w, cy, r, gap) {
+  const left = w / 2 - gap - r * 0.92;
+  const right = w / 2 + gap + r * 0.92;
+  ctx.save();
+  ctx.strokeStyle = '#fff';
+  ctx.fillStyle = '#222';
+  ctx.lineWidth = r * 0.16;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(left, cy - r * 0.08);
+  ctx.quadraticCurveTo(w / 2, cy - r * 2.0, right, cy - r * 0.08);
+  ctx.stroke();
+  [left, right].forEach((x) => {
+    ctx.beginPath();
+    ctx.ellipse(x, cy, r * 0.25, r * 0.43, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
 function drawSleepZ(cx, cy, r, now) {
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,0.65)';
@@ -596,6 +686,9 @@ function loop(now) {
 
   if ((mood === 'waking' || mood === 'custom') && now >= manualUntil) {
     customFace = null;
+    mood = cruiseKmh >= SCARY_KMH ? 'scary' : 'happy';
+  }
+  if ((mood === 'earmuffs' || mood === 'relief') && now >= manualUntil) {
     mood = cruiseKmh >= SCARY_KMH ? 'scary' : 'happy';
   }
 
@@ -682,7 +775,8 @@ function loop(now) {
     ctx.font = `700 ${Math.round(Math.min(w * 0.28, h * 0.45))}px sans-serif`;
     ctx.fillText(time, w / 2, cy);
   } else {
-  drawEye(w / 2 - gap, cy, r, true, now, sleepState, drowsyLevel);
+    if (mood === 'earmuffs') drawEarmuffs(w, cy, r, gap);
+    drawEye(w / 2 - gap, cy, r, true, now, sleepState, drowsyLevel);
     drawEye(w / 2 + gap, cy, r, false, now, sleepState, drowsyLevel);
   }
 

@@ -34,6 +34,7 @@ class OverlayService : Service() {
     private var voice: VoiceListener? = null
     private var motion: MotionSensor? = null
     private var noteBuilder: Notification.Builder? = null
+    private var volumeMonitor: VolumeMonitor? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -44,9 +45,15 @@ class OverlayService : Service() {
         voice = VoiceListener(
             this,
             { text -> webView?.evaluateJavascript("handleVoice(${JSONObject.quote(text)})", null) },
-            { _ -> }
+            { _ -> },
+            { rms -> webView?.evaluateJavascript("onAudioLevel($rms)", null) }
         ).also { if (VoiceListener.enabled) it.start(800) }
         motion = MotionSensor(this) { webView?.evaluateJavascript(it, null) }.also { it.start() }
+        volumeMonitor = VolumeMonitor(
+            this,
+            { webView?.evaluateJavascript("onMediaVolumeChanged()", null) },
+            { direction -> webView?.evaluateJavascript("onMediaVolumeChange('$direction')", null) }
+        ).also { it.start() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
@@ -205,6 +212,8 @@ class OverlayService : Service() {
         motion = null
         voice?.stop()
         voice = null
+        volumeMonitor?.stop()
+        volumeMonitor = null
         container?.let { runCatching { wm.removeView(it) } }
         webView?.destroy()
         container = null

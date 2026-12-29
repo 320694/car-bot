@@ -21,12 +21,14 @@ import android.webkit.WebViewClient
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var volumeMonitor: VolumeMonitor? = null
 
     private val voice by lazy {
         VoiceListener(
             this,
             { text -> webView.evaluateJavascript("handleVoice(${JSONObject.quote(text)})", null) },
-            { ok -> webView.evaluateJavascript("setMicStatus($ok)", null) }
+            { ok -> webView.evaluateJavascript("setMicStatus($ok)", null) },
+            { rms -> webView.evaluateJavascript("onAudioLevel($rms)", null) }
         )
     }
     private val motion by lazy { MotionSensor(this) { webView.evaluateJavascript(it, null) } }
@@ -46,11 +48,15 @@ class MainActivity : Activity() {
     override fun onPause() {
         voice.stop()
         motion.stop()
+        volumeMonitor?.stop()
+        volumeMonitor = null
         super.onPause()
     }
 
     override fun onDestroy() {
         voice.stop()
+        volumeMonitor?.stop()
+        volumeMonitor = null
         super.onDestroy()
     }
 
@@ -109,6 +115,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         motion.start()
+        volumeMonitor = VolumeMonitor(
+            this,
+            { webView.evaluateJavascript("onMediaVolumeChanged()", null) },
+            { direction -> webView.evaluateJavascript("onMediaVolumeChange('$direction')", null) }
+        ).also { it.start() }
         if (VoiceListener.enabled) voice.start(300)
         webView.evaluateJavascript("setMic(${VoiceListener.enabled})", null)
         hideSystemBars()

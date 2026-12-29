@@ -2,6 +2,8 @@ package com.carbot.app
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -48,23 +50,56 @@ class CarBridge(
         private fun appIntent(pkg: String): Intent? =
             context.packageManager.getLaunchIntentForPackage(pkg)
 
-        @JavascriptInterface
-        fun openTarget(key: String) {
-            main.post {
-                val browser = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
-                val target = when (key) {
-                    "waze" -> appIntent("com.waze")
-                    "maps" -> appIntent("com.google.android.apps.maps")
-                    "chrome" -> appIntent("com.android.chrome") ?: browser
-                    "search" -> appIntent("com.google.android.googlequicksearchbox") ?: browser
-                    "browser" -> browser
-                    "spotify" -> appIntent("com.spotify.music")
-                    "youtube" -> appIntent("com.google.android.youtube")
-                    "music" -> appIntent("org.videolan.vlc") ?: collectMusicIntents().firstOrNull()
-                    else -> null
-                } ?: return@post
-                runCatching { launch(target) }
+        // Finds an installed app by package name, then by the name under its icon
+        private fun findApp(vararg names: String): Intent? {
+            names.forEach { name -> appIntent(name)?.let { return it } }
+            val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = context.packageManager.queryIntentActivities(query, 0)
+            names.forEach { name ->
+                apps.firstOrNull {
+                    it.loadLabel(context.packageManager).toString().contains(name, ignoreCase = true)
+                }?.let { return appIntent(it.activityInfo.packageName) }
             }
+            return null
+        }
+
+        @JavascriptInterface
+        fun openTarget(key: String): Boolean {
+                val target = when (key) {
+                    "home" -> Intent(context, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    "settings" -> Intent(Settings.ACTION_SETTINGS)
+                    "location" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    "data" -> Intent(
+                        if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY
+                        else Settings.ACTION_DATA_ROAMING_SETTINGS
+                    )
+                    "waze" -> findApp("com.waze", "Waze")
+                    "maps" -> findApp("com.google.android.apps.maps")
+                    "osmand" -> findApp("net.osmand.plus", "net.osmand", "OsmAnd")
+                    "chrome" -> findApp("com.android.chrome", "Chrome")
+                    "fennec" -> findApp("org.mozilla.fennec_fdroid", "Fennec")
+                    "google" -> findApp("com.google.android.googlequicksearchbox")
+                    "translate" -> findApp("com.google.android.apps.translate")
+                    "files" -> findApp(
+                        "com.google.android.documentsui", "com.android.documentsui",
+                        "com.google.android.apps.nbu.files", "קבצים", "Files"
+                    )
+                    "play" -> findApp("com.android.vending")
+                    "fdroid" -> findApp("org.fdroid.fdroid", "F-Droid")
+                    "aurora" -> findApp("com.aurora.store", "Aurora")
+                    "pango" -> findApp("פנגו", "Pango")
+                    "cello" -> findApp("סלופארק", "Cellopark")
+                    "tiktok" -> findApp("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "TikTok")
+                    "youtube" -> findApp("com.google.android.youtube")
+                    "newpipe" -> findApp("org.schabi.newpipe", "NewPipe")
+                    "simpmusic" -> findApp("com.maxrave.simpmusic", "SimpMusic")
+                    "spotify" -> findApp("com.spotify.music")
+                    "music" -> findApp("org.videolan.vlc") ?: collectMusicIntents().firstOrNull()
+                    else -> null
+                } ?: return false
+            main.post { runCatching { launch(target) } }
+            return true
         }
 
         @JavascriptInterface

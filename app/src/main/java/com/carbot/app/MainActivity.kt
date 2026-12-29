@@ -149,7 +149,8 @@ class MainActivity : Activity() {
     }
 
     private fun launchWithBubble(intent: Intent) {
-        if (Settings.canDrawOverlays(this)) {
+        // no bubble when returning to Car Bot itself
+        if (intent.component?.packageName != packageName && Settings.canDrawOverlays(this)) {
             startForegroundService(Intent(this, OverlayService::class.java))
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

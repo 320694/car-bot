@@ -16,8 +16,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import kotlin.math.abs
 
@@ -92,8 +94,18 @@ class OverlayService : Service() {
             setBackgroundColor(Color.BLACK)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
             settings.cacheMode = WebSettings.LOAD_DEFAULT
-            loadUrl("file:///android_asset/carbot.html")
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    return !request.url.toString().startsWith("file:///android_asset/")
+                }
+            }
+            loadUrl("file:///android_asset/carbot.html?bubble=1")
         }
         frame.addView(wv, FrameLayout.LayoutParams(sizePx, sizePx))
 

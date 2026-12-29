@@ -9,56 +9,19 @@
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
   html, body { width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; font-family: sans-serif; color-scheme: dark; }
   canvas { display: block; width: 100vw; height: 100vh; }
-  #bubble {
-    position: fixed; top: 20px; left: 50%;
-    transform: translateX(-50%) scale(0.95);
-    background: #1c1c1e; color: #fff;
-    border: 1.5px solid rgba(255, 255, 255, 0.3);
-    padding: 10px 22px; border-radius: 22px;
-    font-size: 19px; font-weight: 700;
-    max-width: 88vw; text-align: center;
-    opacity: 0; transition: opacity 0.18s ease, transform 0.18s ease;
-    pointer-events: none;
-  }
-  #bubble.show { opacity: 1; transform: translateX(-50%) scale(1); }
-  #hud {
-    position: fixed; bottom: 12px; left: 16px; right: 16px;
-    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-    gap: 8px; color: rgba(255, 255, 255, 0.55); font-size: 13px;
-    pointer-events: none;
-  }
-  #btns { pointer-events: auto; display: flex; flex-wrap: wrap; gap: 8px; }
-  button {
-    background: rgba(255, 255, 255, 0.14); color: #fff;
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    border-radius: 16px; padding: 7px 13px;
-    font-size: 13px; font-weight: 700;
-  }
-  button.on {
-    background: rgba(255, 59, 92, 0.35);
-    border-color: rgba(255, 110, 135, 0.8);
-  }
-  #hypeBtn, #fsBtn { display: none; }
-  body.bubble #hud, body.bubble #bubble { display: none !important; }
+  #micBtn { position: fixed; bottom: 16px; left: 16px; width: 56px; height: 56px; border-radius: 50%;
+    background: #222; border: 2px solid #666; display: flex; align-items: center; justify-content: center; }
+  #micBtn.on { background: #c6283d; border-color: #ff8a9a; }
+  #micBtn.on.warn { background: #b26a00; border-color: #ffc266; }
+  body.bubble #micBtn { display: none; }
 </style>
 </head>
 <body>
-<div id="bubble"></div>
 <canvas id="c"></canvas>
-<div id="hud">
-  <span id="status">חיישן: ממתין לתנועה...</span>
-  <div id="btns">
-    <button id="micBtn">מיקרופון</button>
-    <button id="hypeBtn">פרגן!</button>
-    <button id="calBtn">כיול מנוחה</button>
-    <button id="fsBtn">מסך מלא</button>
-  </div>
-</div>
+<button id="micBtn" aria-label="מיקרופון"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <script>
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
-const statusEl = document.getElementById('status');
-const bubbleEl = document.getElementById('bubble');
 const micBtn = document.getElementById('micBtn');
 if (location.search.includes('bubble=1')) document.body.classList.add('bubble');
 
@@ -120,8 +83,7 @@ let targetX = 0, targetY = 0;
 let idleX = 0, idleY = 0, nextIdleGlance = performance.now() + 1800;
 let blink = 0, blinkPhase = 0, blinkDuration = 170;
 let nextBlink = performance.now() + 2400;
-let baseX = null, baseY = null, lastX = 0, lastY = 0;
-let hasAccel = false, lastSpd = null, lastBrg = null, lastGps = 0;
+let swayX = 0, swayY = 0, goalSwayX = 0, goalSwayY = 0, wasStopped = true;
 let lastFrame = performance.now();
 
 function clampNum(v, min, max, fallback) {
@@ -174,14 +136,7 @@ function markActive() {
   window.addEventListener(evt, markActive, { passive: true, capture: true });
 });
 
-function cheer(text, ms = 2400, force = false) {
-  const now = performance.now();
-  if (!force && now - lastQuoteAt < 2600) return;
-  lastQuoteAt = now;
-  bubbleEl.textContent = text;
-  bubbleEl.classList.add('show');
-  bubbleUntil = now + ms;
-}
+function cheer() {} // text bubbles removed
 
 function setMood(m, holdMs = 0, quoteKey = '', force = false) {
   mood = m;
@@ -227,49 +182,52 @@ function nextTap() {
 }
 
 canvas.addEventListener('pointerdown', nextTap);
-document.getElementById('hypeBtn').addEventListener('click', (e) => {
-  e.stopPropagation();
-  nextTap();
-});
-document.getElementById('calBtn').addEventListener('click', (e) => {
-  e.stopPropagation();
-  markActive();
+function react(m, ms = 2200) {
   lockedDone = false;
-  tapStep = -1;
-  baseX = lastX;
-  baseY = lastY;
-  mood = 'happy';
-  manualUntil = performance.now() + 1800;
-  cheer('מכויל ומוכן להמראה!', 1800, true);
-});
-document.getElementById('fsBtn').addEventListener('click', (e) => {
-  e.stopPropagation();
-  markActive();
-  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-    document.documentElement.requestFullscreen().catch(() => {});
-  }
-});
-
-function launchExternal(pkg, label) {
-  cheer(`פותח ${label}...`, 1600, true);
-  if (window.CarBotNative && typeof window.CarBotNative.openApp === 'function') {
-    window.CarBotNative.openApp(pkg);
-  }
+  mood = m;
+  manualUntil = performance.now() + ms;
 }
+function openTarget(key, m = 'excited') {
+  react(m);
+  if (window.CarBotNative) window.CarBotNative.openTarget(key);
+}
+const TARGETS = [
+  ['waze', /(^|\s)[ולהב]?(ו{1,2}י{1,2}ז|waze)($|[\s.,!?])/i],
+  ['maps', /מפות|maps/i],
+  ['chrome', /כרום|chrome/i],
+  ['browser', /דפדפן|אינטרנט/],
+  ['search', /גוגל|google|חיפוש/i],
+  ['spotify', /ספוטיפ|spotify/i],
+  ['youtube', /יוטיוב|יוטוב|youtube/i],
+  ['music', /מוזיקה|מוסיקה|שירים|vlc/i]
+];
+const VERB = /(תפתחי?|פתח|תדליק|הדלק|תפעיל|הפעל|תעבור|עבור|תחזור|חזור|תראה)/;
 
 function handleVoice(raw) {
   const txt = String(raw || '').trim();
   if (!txt) return;
   const now = performance.now();
   markActive();
+  const command = VERB.test(txt) || txt.split(/\s+/).length <= 3;
 
-  // Waze in any spelling and any phrasing
-  if (/(^|\s)[ולה]?(ו{1,2}י{1,2}ז|waze)($|[\s.,!?])/i.test(txt)) {
-    lockedDone = false;
-    mood = 'excited';
-    manualUntil = now + 2200;
-    launchExternal('com.waze', 'וויז');
+  if (/נגן (השני|אחר)|(תעבור|תחליף) נגן/.test(txt)) {
+    react('loved');
+    if (window.CarBotNative) window.CarBotNative.nextMusicPlayer();
     return;
+  }
+  const target = command && TARGETS.find(([, re]) => re.test(txt));
+  if (target) {
+    openTarget(target[0], target[0] === 'music' || target[0] === 'spotify' ? 'loved' : 'excited');
+    return;
+  }
+  const openMatch = txt.match(new RegExp(VERB.source + '\\s+(?:לי\\s+)?(?:את\\s+|אל\\s+)?(.+)'));
+  if (openMatch && window.CarBotNative) {
+    const name = openMatch[2].trim();
+    if (window.CarBotNative.openAppByName(name) ||
+        (name.startsWith('ל') && window.CarBotNative.openAppByName(name.slice(1)))) {
+      react('excited');
+      return;
+    }
   }
 
   if (txt.includes('פרצוף')) {
@@ -288,43 +246,7 @@ function handleVoice(raw) {
     return;
   }
 
-  const openMatch = txt.match(/(?:תפתח|פתח|תדליק|הדלק|תפעיל|הפעל)\s+(.+)/);
-  if (openMatch && openMatch[1]) {
-    const appQuery = openMatch[1].trim().replace(/^(לי\s+)?(את\s+)?/, '');
-    if (appQuery.includes('מוזיקה') || appQuery.includes('שירים')) {
-      lockedDone = false;
-      mood = 'loved';
-      manualUntil = now + 2200;
-      launchExternal('org.videolan.vlc', 'מוזיקה');
-      return;
-    }
-    if (window.CarBotNative && typeof window.CarBotNative.openAppByName === 'function') {
-      if (window.CarBotNative.openAppByName(appQuery)) {
-        lockedDone = false;
-        mood = 'excited';
-        manualUntil = now + 2200;
-        cheer(`פותח ${appQuery}...`, 1600, true);
-        return;
-      }
-    }
-  }
-
-  if (txt.includes('וויז') || txt.toLowerCase().includes('waze')) {
-    lockedDone = false;
-    mood = 'excited';
-    manualUntil = now + 2200;
-    launchExternal('com.waze', 'וויז');
-  } else if (txt.includes('מוזיקה') || txt.includes('שירים') || txt.toLowerCase().includes('vlc')) {
-    lockedDone = false;
-    mood = 'loved';
-    manualUntil = now + 2200;
-    launchExternal('org.videolan.vlc', 'מוזיקה');
-  } else if (txt.includes('ספוטיפיי') || txt.toLowerCase().includes('spotify')) {
-    lockedDone = false;
-    mood = 'loved';
-    manualUntil = now + 2200;
-    launchExternal('com.spotify.music', 'ספוטיפיי');
-  } else if (txt.includes('לישון') || txt.includes('תירדם')) {
+  if (txt.includes('לישון') || txt.includes('תירדם')) {
     lockedDone = true;
     doneAt = now;
     mood = 'done';
@@ -337,7 +259,7 @@ function handleVoice(raw) {
     mood = 'loved';
     manualUntil = now + 3500;
     cheer('היי', 2200, true);
-  } else if (txt.includes('מה')) {
+  } else if (/(^|\s)מה($|\s|\?)/.test(txt)) {
     lockedDone = false;
     mood = 'whatNow';
     manualUntil = now + 3500;
@@ -365,98 +287,44 @@ function handleVoice(raw) {
   }
 }
 
-let micOn = false;
 function setMic(on) {
-  micOn = on;
   micBtn.classList.toggle('on', on);
+  if (!on) micBtn.classList.remove('warn');
 }
-function onNativeSpeechStopped(message) {
-  setMic(false);
-  cheer(message, 3000, true);
+function setMicStatus(ok) {
+  micBtn.classList.toggle('warn', !ok);
 }
 micBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   markActive();
-  const native = window.CarBotNative;
-  if (!native || !native.startListening) {
-    cheer('זיהוי דיבור זמין רק באפליקציה', 2400, true);
-    return;
-  }
-  setMic(!micOn);
-  if (micOn) {
-    cheer('מקשיב לך בעברית...', 1800, true);
-    native.startListening();
-  } else {
-    native.stopListening();
-    cheer('מיקרופון כבוי', 1400, true);
-  }
+  if (!window.CarBotNative) return;
+  const on = !micBtn.classList.contains('on');
+  setMic(on);
+  if (on) window.CarBotNative.startListening();
+  else window.CarBotNative.stopListening();
 });
 
-window.addEventListener('devicemotion', (e) => {
-  const a = e.accelerationIncludingGravity || e.acceleration;
-  if (!a || (a.x === null && a.y === null)) return;
-  hasAccel = true;
-  lastX = a.x || 0;
-  lastY = a.y || 0;
-  if (baseX === null) { baseX = lastX; baseY = lastY; }
-  const dx = lastX - baseX;
-  const dy = lastY - baseY;
-  targetX = Math.max(-1, Math.min(1, dx / 2.6));
-  targetY = Math.max(-1, Math.min(1, dy / 2.6));
-  statusEl.textContent = `X:${dx.toFixed(1)} Y:${dy.toFixed(1)} | ${Math.round(cruiseKmh)} קמ״ש`;
-  if (Math.hypot(dx, dy) > 0.7) markActive();
-  if (lockedDone || performance.now() < manualUntil) return;
-  if (dx > 2.2) setMood('cheeky', 1200, 'turnRight');
-  else if (dx < -2.2) setMood('cheeky', 1200, 'turnLeft');
-  else if (dy > 4.2) {
-    mood = 'launch';
-    manualUntil = performance.now() + 1700;
-    cheer(QUOTES.gas[launchIdx], 2200, true);
-    launchIdx = (launchIdx + 1) % QUOTES.gas.length;
-  }
-  else if (dy < -2.2) setMood('cool', 1200, 'brake');
-  else setMood(cruiseKmh >= SCARY_KMH ? 'scary' : 'happy');
-});
-if (navigator.geolocation) {
-  navigator.geolocation.watchPosition((pos) => {
-    const now = performance.now();
-    const spd = pos.coords.speed;
-    const brg = pos.coords.heading;
-    if (spd !== null && spd >= 0) {
-      cruiseKmh = spd * 3.6;
-      statusEl.textContent = `מהירות: ${Math.round(cruiseKmh)} קמ״ש`;
-      if (spd > 1.2) markActive();
-    }
-    if (!hasAccel) {
-      if (lastGps > 0 && spd !== null && lastSpd !== null) {
-        const accel = (spd - lastSpd) / Math.max(0.2, (now - lastGps) / 1000);
-        targetY = Math.max(-1, Math.min(1, accel / 2.2));
-        if (!lockedDone && now >= manualUntil) {
-          if (accel > 3.2) {
-            mood = 'launch';
-            manualUntil = now + 1700;
-            cheer(QUOTES.gas[launchIdx], 2200, true);
-            launchIdx = (launchIdx + 1) % QUOTES.gas.length;
-          }
-          else if (accel < -2.0) setMood('cool', 1200, 'brake');
-          else setMood(cruiseKmh >= SCARY_KMH ? 'scary' : 'happy');
-        }
-      }
-      if (brg !== null && !isNaN(brg) && lastBrg !== null) {
-        const diff = ((brg - lastBrg + 540) % 360) - 180;
-        targetX = Math.max(-1, Math.min(1, diff / 22));
-        if (!lockedDone && now >= manualUntil && Math.abs(diff) > 16) {
-          markActive();
-          setMood('cheeky', 1200, diff > 0 ? 'turnRight' : 'turnLeft');
-        }
-      }
-    } else if (!lockedDone && now >= manualUntil && cruiseKmh >= SCARY_KMH) {
-      setMood('scary');
-    }
-    lastSpd = spd;
-    lastBrg = brg;
-    lastGps = now;
-  }, () => {}, { enableHighAccuracy: true, maximumAge: 500 });
+// lat: + turning right, fwd: + speeding up, - braking (m/s2)
+function onMotion(lat, fwd, kmh) {
+  const now = performance.now();
+  const limit = (v) => Math.max(-1, Math.min(1, v));
+  cruiseKmh = kmh;
+  // inertia: the eyes fly to the opposite side of the turn
+  goalSwayX = limit(-lat / 3.5);
+  goalSwayY = limit(-fwd / 4);
+  targetX = limit(-lat / 2.5);
+  targetY = limit(-fwd / 3);
+  if (Math.hypot(lat, fwd) > 0.8 || kmh > 4) markActive();
+  const started = wasStopped && kmh > 6;
+  if (kmh < 2) wasStopped = true;
+  else if (kmh > 6) wasStopped = false;
+  if (lockedDone || now < manualUntil) return;
+  if (fwd < -2.5) react('surprised', 1500);
+  else if (Math.abs(lat) > 4) react('scary', 1200);
+  else if (fwd > 2.5) react('launch', 1400);
+  else if (Math.abs(lat) > 1.8) react('cheeky', 900);
+  else if (started) react('excited', 1500);
+  else mood = kmh >= SCARY_KMH ? 'scary' : 'happy';
 }
 function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   ctx.save();
@@ -509,7 +377,7 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   }
 
   const showBrow = sleepState !== 'sleeping' && (
-    mood === 'angry' || mood === 'whatNow' || mood === 'scary' || mood === 'dunno' || Boolean(cf)
+    mood === 'angry' || mood === 'surprised' || mood === 'whatNow' || mood === 'scary' || mood === 'dunno' || Boolean(cf)
   );
   if (showBrow) {
     ctx.strokeStyle = 'rgba(255,255,255,0.82)';
@@ -535,6 +403,10 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
       ctx.beginPath();
       ctx.moveTo(-r * 0.68, yBase - tilt);
       ctx.lineTo(r * 0.68, yBase + tilt);
+      ctx.stroke();
+    } else if (mood === 'surprised') {
+      ctx.beginPath();
+      ctx.arc(0, -r * 1.05, r * 0.68, Math.PI * 1.25, Math.PI * 1.75);
       ctx.stroke();
     } else if (mood === 'scary') {
       const browTilt = -0.34;
@@ -573,7 +445,7 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
 
   const moodScale = cf
     ? (isLeft ? cf.scaleL : cf.scaleR)
-    : mood === 'scary' ? 1.24 : mood === 'excited' ? 1.12 : mood === 'cool' ? 0.7 : 1;
+    : mood === 'surprised' ? 1.3 : mood === 'scary' ? 1.24 : mood === 'excited' ? 1.12 : mood === 'cool' ? 0.7 : 1;
   const ry = r * moodScale * Math.max(0.06, (1 - blink) * (1 - drowsyLevel * 0.62) * wakeOpen);
 
   ctx.save();
@@ -602,6 +474,7 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   const pr = r * (
     cf ? cf.pupil
     : mood === 'scary' ? 0.16
+    : mood === 'surprised' ? 0.22
     : mood === 'launch' ? 0.24
     : mood === 'excited' ? 0.34
     : mood === 'loved' ? 0.45
@@ -670,10 +543,6 @@ function loop(now) {
   const dt = Math.min(50, now - lastFrame);
   lastFrame = now;
 
-  if (bubbleUntil > 0 && now > bubbleUntil) {
-    bubbleEl.classList.remove('show');
-    bubbleUntil = 0;
-  }
 
   if ((mood === 'waking' || mood === 'custom') && now >= manualUntil) {
     customFace = null;
@@ -745,12 +614,17 @@ function loop(now) {
   const gap = Math.min(w * 0.2, r * 1.48);
   const cy = h * 0.48;
 
+  swayX += (goalSwayX - swayX) * Math.min(1, dt * 0.01);
+  swayY += (goalSwayY - swayY) * Math.min(1, dt * 0.01);
+  ctx.save();
+  ctx.translate(swayX * r * 0.9, swayY * r * 0.6);
   drawEye(w / 2 - gap, cy, r, true, now, sleepState, drowsyLevel);
   drawEye(w / 2 + gap, cy, r, false, now, sleepState, drowsyLevel);
 
   if (sleepState === 'sleeping') {
     drawSleepZ(w / 2, cy, r, now);
   }
+  ctx.restore();
 
   requestAnimationFrame(loop);
 }

@@ -38,6 +38,8 @@
     background: rgba(255, 59, 92, 0.35);
     border-color: rgba(255, 110, 135, 0.8);
   }
+  #hypeBtn, #fsBtn { display: none; }
+  body.bubble #hud, body.bubble #bubble { display: none !important; }
 </style>
 </head>
 <body>
@@ -58,6 +60,7 @@ const ctx = canvas.getContext('2d');
 const statusEl = document.getElementById('status');
 const bubbleEl = document.getElementById('bubble');
 const micBtn = document.getElementById('micBtn');
+if (location.search.includes('bubble=1')) document.body.classList.add('bubble');
 
 function resize() {
   canvas.width = window.innerWidth * devicePixelRatio;
@@ -100,6 +103,7 @@ const WAKE_MS = 1400;
 const SCARY_KMH = 95;
 
 let mood = 'happy';
+let customFace = null;
 let tapStep = -1;
 let lastTapAt = 0;
 let manualUntil = 0;
@@ -119,6 +123,48 @@ let nextBlink = performance.now() + 2400;
 let baseX = null, baseY = null, lastX = 0, lastY = 0;
 let hasAccel = false, lastSpd = null, lastBrg = null, lastGps = 0;
 let lastFrame = performance.now();
+
+function clampNum(v, min, max, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+}
+
+function applyCustomFace(spec, holdMs = 4500, label = '') {
+  const s = spec && typeof spec === 'object' ? spec : {};
+  customFace = {
+    scaleL: clampNum(s.scaleL, 0.45, 1.35, 1),
+    scaleR: clampNum(s.scaleR, 0.45, 1.35, 1),
+    pupil: clampNum(s.pupil, 0.14, 0.56, 0.36),
+    lookL: clampNum(s.lookL, -0.65, 0.65, 0),
+    lookR: clampNum(s.lookR, -0.65, 0.65, 0),
+    lookY: clampNum(s.lookY, -0.45, 0.45, 0),
+    browL: clampNum(s.browL, -0.45, 0.45, 0),
+    browR: clampNum(s.browR, -0.45, 0.45, 0),
+    liftL: clampNum(s.liftL, -1.55, -0.85, -1.24),
+    liftR: clampNum(s.liftR, -1.55, -0.85, -1.24)
+  };
+  lockedDone = false;
+  mood = 'custom';
+  manualUntil = performance.now() + clampNum(holdMs, 1200, 12000, 4500);
+  if (label) cheer(String(label).slice(0, 60), 2400, true);
+}
+
+function inventRandomFace() {
+  const cross = Math.random() > 0.45;
+  const dir = Math.random() > 0.5 ? 1 : -1;
+  applyCustomFace({
+    scaleL: 0.6 + Math.random() * 0.68,
+    scaleR: 0.6 + Math.random() * 0.68,
+    pupil: 0.16 + Math.random() * 0.34,
+    lookL: cross ? 0.52 * dir : (Math.random() - 0.5) * 1.1,
+    lookR: cross ? -0.52 * dir : (Math.random() - 0.5) * 1.1,
+    lookY: (Math.random() - 0.5) * 0.7,
+    browL: (Math.random() - 0.5) * 0.8,
+    browR: (Math.random() - 0.5) * 0.8,
+    liftL: -1.48 + Math.random() * 0.52,
+    liftR: -1.48 + Math.random() * 0.52
+  }, 4500, 'קבל פרצוף חדש!');
+}
 
 function markActive() {
   lastActivityAt = performance.now();
@@ -212,10 +258,15 @@ function launchExternal(pkg, label) {
 }
 
 function handleVoice(raw) {
-  const txt = raw.trim();
+  const txt = String(raw || '').trim();
   if (!txt) return;
   const now = performance.now();
   markActive();
+
+  if (txt.includes('פרצוף')) {
+    inventRandomFace();
+    return;
+  }
 
   if (txt.includes('נגן השני') || txt.includes('נגן אחר') || txt.includes('תעבור נגן') || txt.includes('תחליף נגן')) {
     lockedDone = false;
@@ -375,7 +426,6 @@ window.addEventListener('devicemotion', (e) => {
   else if (dy < -2.2) setMood('cool', 1200, 'brake');
   else setMood(cruiseKmh >= SCARY_KMH ? 'scary' : 'happy');
 });
-
 if (navigator.geolocation) {
   navigator.geolocation.watchPosition((pos) => {
     const now = performance.now();
@@ -419,6 +469,7 @@ if (navigator.geolocation) {
 }
 function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   ctx.save();
+  const cf = mood === 'custom' && customFace ? customFace : null;
   const speedRatio = Math.min(1, cruiseKmh / SCARY_KMH);
   const bounceY = mood === 'loved' && sleepState === 'awake'
     ? -Math.abs(Math.sin(now / 210)) * r * 0.08
@@ -429,16 +480,20 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   const breathY = sleepState === 'sleeping' ? Math.sin(now / 750) * r * 0.06 : 0;
   const eyeShiftX = mood === 'done'
     ? 0
-    : mood === 'whatNow' || mood === 'dunno'
-      ? r * 0.28
-      : mood === 'sulk'
-        ? -r * 0.42
-        : lookX * r * 0.22;
+    : cf
+      ? (isLeft ? cf.lookL : cf.lookR) * r * 0.25
+      : mood === 'whatNow' || mood === 'dunno'
+        ? r * 0.28
+        : mood === 'sulk'
+          ? -r * 0.42
+          : lookX * r * 0.22;
   const eyeShiftY = mood === 'done' || mood === 'sulk'
     ? 0
-    : mood === 'dunno'
-      ? -r * 0.22
-      : lookY * r * 0.16;
+    : cf
+      ? cf.lookY * r * 0.2
+      : mood === 'dunno'
+        ? -r * 0.22
+        : lookY * r * 0.16;
   ctx.translate(cx + eyeShiftX, cy + eyeShiftY + bounceY + cruiseBob + breathY);
 
   if (mood === 'launch' && sleepState === 'awake') {
@@ -463,13 +518,20 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   }
 
   const showBrow = sleepState !== 'sleeping' && (
-    mood === 'angry' || mood === 'whatNow' || mood === 'scary' || mood === 'dunno'
+    mood === 'angry' || mood === 'whatNow' || mood === 'scary' || mood === 'dunno' || Boolean(cf)
   );
   if (showBrow) {
     ctx.strokeStyle = 'rgba(255,255,255,0.82)';
     ctx.lineWidth = r * 0.12;
     ctx.lineCap = 'round';
-    if (mood === 'whatNow') {
+    if (cf) {
+      const yBase = r * (isLeft ? cf.liftL : cf.liftR);
+      const tilt = r * (isLeft ? cf.browL : cf.browR);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.68, yBase - tilt);
+      ctx.lineTo(r * 0.68, yBase + tilt);
+      ctx.stroke();
+    } else if (mood === 'whatNow') {
       const yBase = isLeft ? -r * 1.42 : -r * 0.94;
       const tilt = isLeft ? -r * 0.16 : 0;
       ctx.beginPath();
@@ -518,7 +580,9 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
     wakeOpen = Math.max(0.08, (0.08 + Math.pow(wt, 0.75) * 0.92 - groggyDip) * asym);
   }
 
-  const moodScale = mood === 'scary' ? 1.24 : mood === 'excited' ? 1.12 : mood === 'cool' ? 0.7 : 1;
+  const moodScale = cf
+    ? (isLeft ? cf.scaleL : cf.scaleR)
+    : mood === 'scary' ? 1.24 : mood === 'excited' ? 1.12 : mood === 'cool' ? 0.7 : 1;
   const ry = r * moodScale * Math.max(0.06, (1 - blink) * (1 - drowsyLevel * 0.62) * wakeOpen);
 
   ctx.save();
@@ -530,18 +594,23 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
 
   const fearJitterX = mood === 'scary' ? Math.sin(now / 22) * r * 0.04 : 0;
   const fearJitterY = mood === 'scary' ? Math.cos(now / 19) * r * 0.04 : 0;
-  const px = (mood === 'whatNow' || mood === 'dunno'
-    ? r * 0.34
+  const px = (cf
+    ? (isLeft ? cf.lookL : cf.lookR) * r * 0.62
+    : mood === 'whatNow' || mood === 'dunno'
+      ? r * 0.34
+      : mood === 'sulk'
+        ? -r * 0.56
+        : lookX * r * (mood === 'cheeky' ? 0.52 : 0.34)) + fearJitterX;
+  const py = (cf
+    ? cf.lookY * ry * 0.5
     : mood === 'sulk'
-      ? -r * 0.56
-      : lookX * r * (mood === 'cheeky' ? 0.52 : 0.34)) + fearJitterX;
-  const py = (mood === 'sulk'
-    ? ry * 0.05
-    : mood === 'dunno'
-      ? -ry * 0.34
-      : lookY * ry * 0.3 + drowsyLevel * r * 0.12) + fearJitterY;
+      ? ry * 0.05
+      : mood === 'dunno'
+        ? -ry * 0.34
+        : lookY * ry * 0.3 + drowsyLevel * r * 0.12) + fearJitterY;
   const pr = r * (
-    mood === 'scary' ? 0.16
+    cf ? cf.pupil
+    : mood === 'scary' ? 0.16
     : mood === 'launch' ? 0.24
     : mood === 'excited' ? 0.34
     : mood === 'loved' ? 0.45
@@ -555,7 +624,6 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   ctx.beginPath();
   ctx.arc(px - pr * 0.32, py - pr * 0.32, pr * 0.3, 0, Math.PI * 2);
   ctx.fill();
-
   ctx.fillStyle = '#000';
   if (mood === 'loved') {
     ctx.beginPath();
@@ -616,7 +684,8 @@ function loop(now) {
     bubbleUntil = 0;
   }
 
-  if (mood === 'waking' && now >= manualUntil) {
+  if ((mood === 'waking' || mood === 'custom') && now >= manualUntil) {
+    customFace = null;
     mood = cruiseKmh >= SCARY_KMH ? 'scary' : 'happy';
   }
 

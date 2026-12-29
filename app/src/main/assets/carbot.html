@@ -1,3 +1,4 @@
+Carbot · HTML
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
@@ -61,14 +62,14 @@ const statusEl = document.getElementById('status');
 const bubbleEl = document.getElementById('bubble');
 const micBtn = document.getElementById('micBtn');
 if (location.search.includes('bubble=1')) document.body.classList.add('bubble');
-
+ 
 function resize() {
   canvas.width = window.innerWidth * devicePixelRatio;
   canvas.height = window.innerHeight * devicePixelRatio;
 }
 window.addEventListener('resize', resize);
 resize();
-
+ 
 const TAP_STEPS = [
   { mood: 'loved', text: 'היי' },
   { mood: 'whatNow', text: 'מה.' },
@@ -101,7 +102,7 @@ const SLEEP_AFTER_MS = 30000;
 const TAP_RESET_AFTER_MS = 9000;
 const WAKE_MS = 1400;
 const SCARY_KMH = 95;
-
+ 
 let mood = 'happy';
 let customFace = null;
 let tapStep = -1;
@@ -123,12 +124,12 @@ let nextBlink = performance.now() + 2400;
 let baseX = null, baseY = null, lastX = 0, lastY = 0;
 let hasAccel = false, lastSpd = null, lastBrg = null, lastGps = 0;
 let lastFrame = performance.now();
-
+ 
 function clampNum(v, min, max, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
 }
-
+ 
 function applyCustomFace(spec, holdMs = 4500, label = '') {
   const s = spec && typeof spec === 'object' ? spec : {};
   customFace = {
@@ -148,7 +149,7 @@ function applyCustomFace(spec, holdMs = 4500, label = '') {
   manualUntil = performance.now() + clampNum(holdMs, 1200, 12000, 4500);
   if (label) cheer(String(label).slice(0, 60), 2400, true);
 }
-
+ 
 function inventRandomFace() {
   const cross = Math.random() > 0.45;
   const dir = Math.random() > 0.5 ? 1 : -1;
@@ -165,15 +166,15 @@ function inventRandomFace() {
     liftR: -1.48 + Math.random() * 0.52
   }, 4500, 'קבל פרצוף חדש!');
 }
-
+ 
 function markActive() {
   lastActivityAt = performance.now();
 }
-
+ 
 ['pointerdown', 'pointermove', 'touchstart', 'click'].forEach((evt) => {
   window.addEventListener(evt, markActive, { passive: true, capture: true });
 });
-
+ 
 function cheer(text, ms = 2400, force = false) {
   const now = performance.now();
   if (!force && now - lastQuoteAt < 2600) return;
@@ -182,13 +183,13 @@ function cheer(text, ms = 2400, force = false) {
   bubbleEl.classList.add('show');
   bubbleUntil = now + ms;
 }
-
+ 
 function setMood(m, holdMs = 0, quoteKey = '', force = false) {
   mood = m;
   if (holdMs > 0) manualUntil = performance.now() + holdMs;
   if (quoteKey) cheer(pick(quoteKey), 2200, force);
 }
-
+ 
 function triggerWake(now) {
   lockedDone = false;
   tapStep = -1;
@@ -197,7 +198,7 @@ function triggerWake(now) {
   manualUntil = now + WAKE_MS;
   cheer('אהה... התעוררתי', 1800, true);
 }
-
+ 
 function nextTap() {
   const now = performance.now();
   const wasAsleep = now - lastActivityAt >= SLEEP_AFTER_MS;
@@ -225,7 +226,7 @@ function nextTap() {
   manualUntil = lockedDone ? Infinity : now + 4500;
   cheer(step.text, 2400, true);
 }
-
+ 
 canvas.addEventListener('pointerdown', nextTap);
 document.getElementById('hypeBtn').addEventListener('click', (e) => {
   e.stopPropagation();
@@ -249,25 +250,25 @@ document.getElementById('fsBtn').addEventListener('click', (e) => {
     document.documentElement.requestFullscreen().catch(() => {});
   }
 });
-
+ 
 function launchExternal(pkg, label) {
   cheer(`פותח ${label}...`, 1600, true);
   if (window.CarBotNative && typeof window.CarBotNative.openApp === 'function') {
     window.CarBotNative.openApp(pkg);
   }
 }
-
+ 
 function handleVoice(raw) {
   const txt = String(raw || '').trim();
   if (!txt) return;
   const now = performance.now();
   markActive();
-
+ 
   if (txt.includes('פרצוף')) {
     inventRandomFace();
     return;
   }
-
+ 
   if (txt.includes('נגן השני') || txt.includes('נגן אחר') || txt.includes('תעבור נגן') || txt.includes('תחליף נגן')) {
     lockedDone = false;
     mood = 'loved';
@@ -278,7 +279,7 @@ function handleVoice(raw) {
     }
     return;
   }
-
+ 
   const openMatch = txt.match(/(?:תפתח|פתח|תדליק|הדלק|תפעיל|הפעל)\s+(.+)/);
   if (openMatch && openMatch[1]) {
     const appQuery = openMatch[1].trim();
@@ -299,7 +300,7 @@ function handleVoice(raw) {
       }
     }
   }
-
+ 
   if (txt.includes('וויז') || txt.toLowerCase().includes('waze')) {
     lockedDone = false;
     mood = 'excited';
@@ -355,52 +356,34 @@ function handleVoice(raw) {
     cheer('לא הבנתי... אין לי מושג', 2400, true);
   }
 }
-
-const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
+ 
 let micOn = false;
-if (SpeechRec) {
-  rec = new SpeechRec();
-  rec.lang = 'he-IL';
-  rec.continuous = true;
-  rec.interimResults = false;
-  rec.onresult = (e) => {
-    const res = e.results[e.results.length - 1];
-    if (res && res[0]) handleVoice(res[0].transcript);
-  };
-  rec.onend = () => {
-    if (micOn) {
-      try { rec.start(); } catch (_) {}
-    }
-  };
-  rec.onerror = (e) => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-      micOn = false;
-      micBtn.classList.remove('on');
-      cheer('אין הרשאת מיקרופון בדפדפן', 2400, true);
-    }
-  };
+function setMic(on) {
+  micOn = on;
+  micBtn.classList.toggle('on', on);
+}
+function onNativeSpeechStopped(message) {
+  setMic(false);
+  cheer(message, 3000, true);
 }
 micBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   markActive();
-  if (!rec) {
-    cheer('זיהוי דיבור לא נתמך בדפדפן הזה', 2400, true);
+  const native = window.CarBotNative;
+  if (!native || !native.startListening) {
+    cheer('זיהוי דיבור זמין רק באפליקציה', 2400, true);
     return;
   }
-  micOn = !micOn;
-  micBtn.classList.toggle('on', micOn);
+  setMic(!micOn);
   if (micOn) {
-    try {
-      rec.start();
-      cheer('מקשיב לך בעברית...', 1800, true);
-    } catch (_) {}
+    cheer('מקשיב לך בעברית...', 1800, true);
+    native.startListening();
   } else {
-    try { rec.stop(); } catch (_) {}
+    native.stopListening();
     cheer('מיקרופון כבוי', 1400, true);
   }
 });
-
+ 
 window.addEventListener('devicemotion', (e) => {
   const a = e.accelerationIncludingGravity || e.acceleration;
   if (!a || (a.x === null && a.y === null)) return;
@@ -495,14 +478,14 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
         ? -r * 0.22
         : lookY * r * 0.16;
   ctx.translate(cx + eyeShiftX, cy + eyeShiftY + bounceY + cruiseBob + breathY);
-
+ 
   if (mood === 'launch' && sleepState === 'awake') {
     const jitterX = Math.sin(now / 28) * r * 0.06;
     const jitterY = Math.cos(now / 23) * r * 0.05;
     ctx.translate(jitterX, -r * 0.34 + jitterY);
     ctx.scale(1.16, 0.72);
   }
-
+ 
   if (mood === 'done') {
     const t = Math.min(1, (now - doneAt) / 420);
     const openH = Math.max(0.02, (1 - t) * (1 - t));
@@ -516,7 +499,7 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
     ctx.restore();
     return;
   }
-
+ 
   const showBrow = sleepState !== 'sleeping' && (
     mood === 'angry' || mood === 'whatNow' || mood === 'scary' || mood === 'dunno' || Boolean(cf)
   );
@@ -561,7 +544,7 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
       ctx.stroke();
     }
   }
-
+ 
   if (sleepState === 'sleeping') {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = r * 0.18;
@@ -571,7 +554,7 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
     ctx.restore();
     return;
   }
-
+ 
   let wakeOpen = 1;
   if (mood === 'waking') {
     const wt = Math.min(1, Math.max(0, (now - wakeAt) / WAKE_MS));
@@ -579,19 +562,19 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
     const asym = isLeft ? 1 : 0.78 + wt * 0.22;
     wakeOpen = Math.max(0.08, (0.08 + Math.pow(wt, 0.75) * 0.92 - groggyDip) * asym);
   }
-
+ 
   const moodScale = cf
     ? (isLeft ? cf.scaleL : cf.scaleR)
     : mood === 'scary' ? 1.24 : mood === 'excited' ? 1.12 : mood === 'cool' ? 0.7 : 1;
   const ry = r * moodScale * Math.max(0.06, (1 - blink) * (1 - drowsyLevel * 0.62) * wakeOpen);
-
+ 
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2);
   ctx.fillStyle = '#fff';
   ctx.fill();
   ctx.clip();
-
+ 
   const fearJitterX = mood === 'scary' ? Math.sin(now / 22) * r * 0.04 : 0;
   const fearJitterY = mood === 'scary' ? Math.cos(now / 19) * r * 0.04 : 0;
   const px = (cf
@@ -652,11 +635,11 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   } else if (mood === 'sulk') {
     ctx.fillRect(-r * 1.2, -ry * 1.2, r * 2.4, ry * 0.92);
   }
-
+ 
   ctx.restore();
   ctx.restore();
 }
-
+ 
 function drawSleepZ(cx, cy, r, now) {
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,0.65)';
@@ -674,21 +657,21 @@ function drawSleepZ(cx, cy, r, now) {
   }
   ctx.restore();
 }
-
+ 
 function loop(now) {
   const dt = Math.min(50, now - lastFrame);
   lastFrame = now;
-
+ 
   if (bubbleUntil > 0 && now > bubbleUntil) {
     bubbleEl.classList.remove('show');
     bubbleUntil = 0;
   }
-
+ 
   if ((mood === 'waking' || mood === 'custom') && now >= manualUntil) {
     customFace = null;
     mood = cruiseKmh >= SCARY_KMH ? 'scary' : 'happy';
   }
-
+ 
   const idleMs = now - lastActivityAt;
   const sleepState = lockedDone
     ? 'awake'
@@ -700,7 +683,7 @@ function loop(now) {
   const drowsyLevel = sleepState === 'drowsy'
     ? Math.min(1, (idleMs - DROWSY_AFTER_MS) / (SLEEP_AFTER_MS - DROWSY_AFTER_MS))
     : 0;
-
+ 
   const speedRatio = Math.min(1, cruiseKmh / SCARY_KMH);
   if (sleepState === 'awake' && !lockedDone && now >= nextIdleGlance) {
     const spanX = 1.1 + speedRatio * 0.55;
@@ -714,13 +697,13 @@ function loop(now) {
     idleX = 0;
     idleY = sleepState === 'drowsy' ? 0.25 : 0;
   }
-
+ 
   const goalX = Math.abs(targetX) > 0.15 ? targetX : idleX;
   const goalY = Math.abs(targetY) > 0.15 ? targetY : idleY;
   const followRate = 0.008 + speedRatio * 0.008;
   lookX += (goalX - lookX) * Math.min(1, dt * followRate);
   lookY += (goalY - lookY) * Math.min(1, dt * followRate);
-
+ 
   if (sleepState === 'sleeping' || lockedDone) {
     blink = 1;
     blinkPhase = 0;
@@ -743,27 +726,28 @@ function loop(now) {
       }
     }
   }
-
+ 
   const w = canvas.width;
   const h = canvas.height;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, w, h);
-
+ 
   const u = Math.min(w, h);
   const r = u * 0.15;
   const gap = Math.min(w * 0.2, r * 1.48);
   const cy = h * 0.48;
-
+ 
   drawEye(w / 2 - gap, cy, r, true, now, sleepState, drowsyLevel);
   drawEye(w / 2 + gap, cy, r, false, now, sleepState, drowsyLevel);
-
+ 
   if (sleepState === 'sleeping') {
     drawSleepZ(w / 2, cy, r, now);
   }
-
+ 
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+ 

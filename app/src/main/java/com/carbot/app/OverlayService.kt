@@ -8,7 +8,6 @@ import android.app.Service
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.widget.Toast
 import org.json.JSONObject
 import android.content.Intent
 import android.graphics.Color
@@ -33,6 +32,7 @@ class OverlayService : Service() {
     private var container: FrameLayout? = null
     private var webView: WebView? = null
     private var voice: VoiceListener? = null
+    private var motion: MotionSensor? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -43,8 +43,9 @@ class OverlayService : Service() {
         voice = VoiceListener(
             this,
             { text -> webView?.evaluateJavascript("handleVoice(${JSONObject.quote(text)})", null) },
-            { message -> Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
+            { _ -> }
         ).also { if (VoiceListener.enabled) it.start(800) }
+        motion = MotionSensor(this) { webView?.evaluateJavascript(it, null) }.also { it.start() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
@@ -65,7 +66,7 @@ class OverlayService : Service() {
         }
         val note = builder
             .setContentTitle("Car Bot")
-            .setContentText("פעיל מעל המסך")
+            .setContentText(if (VoiceListener.enabled) "מאזין לפקודות קוליות" else "פעיל מעל המסך")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .build()
         val micGranted =
@@ -73,6 +74,9 @@ class OverlayService : Service() {
         var types = 0
         if (Build.VERSION.SDK_INT >= 34) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         if (Build.VERSION.SDK_INT >= 30 && micGranted) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (Build.VERSION.SDK_INT >= 30 &&
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         if (Build.VERSION.SDK_INT >= 30 && types != 0) {
             startForeground(1, note, types)
         } else {
@@ -185,6 +189,8 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        motion?.stop()
+        motion = null
         voice?.stop()
         voice = null
         container?.let { runCatching { wm.removeView(it) } }

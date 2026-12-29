@@ -14,7 +14,7 @@ import android.speech.SpeechRecognizer
 class VoiceListener(
     private val context: Context,
     private val onText: (String) -> Unit,
-    private val onFail: (String) -> Unit
+    private val onStatus: (Boolean) -> Unit
 ) {
     companion object {
         // Set by the microphone button; the bubble reads it too.
@@ -22,6 +22,7 @@ class VoiceListener(
     }
 
     private var recognizer: SpeechRecognizer? = null
+    private var language = "he-IL"
     private var active = false
     private var failures = 0
     private val handler = Handler(Looper.getMainLooper())
@@ -49,17 +50,12 @@ class VoiceListener(
         handler.postDelayed(restart, delayMs)
     }
 
-    private fun fail(message: String) {
-        enabled = false
-        stop()
-        onFail(message)
-    }
-
     private fun listen() {
         if (!active || !enabled) return
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            fail("אין במכשיר שירות זיהוי דיבור")
+            onStatus(false)
+            schedule(10000)
             return
         }
         release()
@@ -79,17 +75,23 @@ class VoiceListener(
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> schedule(300)
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> fail("אין הרשאת מיקרופון")
-                    12, 13 -> fail("זיהוי דיבור בעברית לא זמין")
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onStatus(false)
+                    12, 13 -> {
+                        // Some services know Hebrew only by its old code.
+                        language = if (language == "he-IL") "iw-IL" else "he-IL"
+                        onStatus(false)
+                        schedule(5000)
+                    }
                     else -> {
                         // Network, server or busy errors: wait and try again.
                         failures++
+                        if (failures >= 3) onStatus(false)
                         schedule(minOf(1000L * failures, 10000L))
                     }
                 }
             }
 
-            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onReadyForSpeech(params: Bundle?) { onStatus(true) }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
@@ -100,7 +102,7 @@ class VoiceListener(
         created.startListening(
             Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
                 .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         )
     }

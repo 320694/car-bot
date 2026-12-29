@@ -45,6 +45,28 @@ class CarBridge(
             return list
         }
 
+        private fun appIntent(pkg: String): Intent? =
+            context.packageManager.getLaunchIntentForPackage(pkg)
+
+        @JavascriptInterface
+        fun openTarget(key: String) {
+            main.post {
+                val browser = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
+                val target = when (key) {
+                    "waze" -> appIntent("com.waze")
+                    "maps" -> appIntent("com.google.android.apps.maps")
+                    "chrome" -> appIntent("com.android.chrome") ?: browser
+                    "search" -> appIntent("com.google.android.googlequicksearchbox") ?: browser
+                    "browser" -> browser
+                    "spotify" -> appIntent("com.spotify.music")
+                    "youtube" -> appIntent("com.google.android.youtube")
+                    "music" -> appIntent("org.videolan.vlc") ?: collectMusicIntents().firstOrNull()
+                    else -> null
+                } ?: return@post
+                runCatching { launch(target) }
+            }
+        }
+
         @JavascriptInterface
         fun openApp(pkg: String) {
             main.post {

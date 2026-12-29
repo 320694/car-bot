@@ -26,9 +26,11 @@ class MainActivity : Activity() {
         VoiceListener(
             this,
             { text -> webView.evaluateJavascript("handleVoice(${JSONObject.quote(text)})", null) },
-            { message -> webView.evaluateJavascript("onNativeSpeechStopped(${JSONObject.quote(message)})", null) }
+            { ok -> webView.evaluateJavascript("setMicStatus($ok)", null) }
         )
     }
+    private val motion by lazy { MotionSensor(this) { webView.evaluateJavascript(it, null) } }
+    private val prefs by lazy { getSharedPreferences("carbot", MODE_PRIVATE) }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
@@ -36,13 +38,14 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             voice.start(300)
         } else {
-            VoiceListener.enabled = false
-            webView.evaluateJavascript("onNativeSpeechStopped('אין הרשאת מיקרופון')", null)
+            setMic(false)
+            webView.evaluateJavascript("setMic(false)", null)
         }
     }
 
     override fun onPause() {
         voice.stop()
+        motion.stop()
         super.onPause()
     }
 
@@ -58,6 +61,7 @@ class MainActivity : Activity() {
         hideSystemBars()
         stopService(Intent(this, OverlayService::class.java))
         requestNeededPermissions()
+        VoiceListener.enabled = prefs.getBoolean("mic", false)
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -67,14 +71,6 @@ class MainActivity : Activity() {
             settings.allowContentAccess = false
             settings.setGeolocationEnabled(true)
             settings.mediaPlaybackRequiresUserGesture = false
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(
-                    view: WebView,
-                    request: WebResourceRequest
-                ): Boolean {
-                    return !request.url.toString().startsWith("file:///android_asset/")
-                }
-            }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) {
                     val origin = request.origin?.toString().orEmpty()
@@ -97,6 +93,14 @@ class MainActivity : Activity() {
                 CarBridge(this@MainActivity, ::launchWithBubble, ::setMic),
                 "CarBotNative"
             )
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                    !request.url.toString().startsWith("file:///android_asset/")
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    view.evaluateJavascript("setMic(${VoiceListener.enabled})", null)
+                }
+            }
             loadUrl("file:///android_asset/carbot.html")
         }
         setContentView(webView)
@@ -104,6 +108,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        motion.start()
         if (VoiceListener.enabled) voice.start(300)
         webView.evaluateJavascript("setMic(${VoiceListener.enabled})", null)
         hideSystemBars()
@@ -153,6 +158,7 @@ class MainActivity : Activity() {
 
     private fun setMic(on: Boolean) {
         VoiceListener.enabled = on
+        prefs.edit().putBoolean("mic", on).apply()
         if (!on) {
             voice.stop()
         } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {

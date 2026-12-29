@@ -33,6 +33,7 @@ class OverlayService : Service() {
     private var webView: WebView? = null
     private var voice: VoiceListener? = null
     private var motion: MotionSensor? = null
+    private var noteBuilder: Notification.Builder? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -50,6 +51,16 @@ class OverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
 
+    private fun turnMicOff() {
+        VoiceListener.enabled = false
+        getSharedPreferences("carbot", MODE_PRIVATE).edit().putBoolean("mic", false).apply()
+        voice?.stop()
+        noteBuilder?.let {
+            getSystemService(NotificationManager::class.java)
+                .notify(1, it.setContentText("פעיל מעל המסך").build())
+        }
+    }
+
     private fun startForegroundNotice() {
         val channelId = "carbot_overlay"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -64,6 +75,7 @@ class OverlayService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        noteBuilder = builder
         val note = builder
             .setContentTitle("Car Bot")
             .setContentText(if (VoiceListener.enabled) "מאזין לפקודות קוליות" else "פעיל מעל המסך")
@@ -135,7 +147,7 @@ class OverlayService : Service() {
                 CarBridge(
                     this@OverlayService,
                     { target -> startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                    { }
+                    { on -> if (!on) turnMicOff() }
                 ),
                 "CarBotNative"
             )

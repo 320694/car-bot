@@ -188,24 +188,60 @@ function react(m, ms = 2200) {
   manualUntil = performance.now() + ms;
 }
 function openTarget(key, m = 'excited') {
-  react(m);
-  if (window.CarBotNative) window.CarBotNative.openTarget(key);
+  const found = window.CarBotNative && window.CarBotNative.openTarget(key);
+  // app not installed: show the "don't know" face
+  if (found) react(m);
+  else react('dunno', 3000);
 }
 const TARGETS = [
+  ['home', /מסך (ה)?מלא|מסך ראשי/],
+  ['newpipe', /ניו ?פייפ|new ?pipe|(יוטיוב|יוטוב) (ללא|בלי) פרסומות/i],
+  ['simpmusic', /סימפ ?מיוזיק|simp ?music|(מוזיקה|מוסיקה) (ללא|בלי) פרסומות/i],
+  ['fdroid', /(אף|אפ|f)[ -]?(דרואיד|droid)/i],
+  ['aurora', /(ה)?וירטואלית|אורורה|aurora/i],
+  ['play', /פליי|play|חנות (של )?גוגל/i],
+  ['osmand', /מפות (ה)?(gps|ג'?י ?פי ?אס)|אוסמנד|osm ?and/i],
+  ['translate', /תרגום|translate/i],
   ['waze', /(^|\s)[ולהב]?(ו{1,2}י{1,2}ז|waze)($|[\s.,!?])/i],
   ['maps', /מפות|maps/i],
   ['chrome', /כרום|chrome/i],
-  ['browser', /דפדפן|אינטרנט/],
-  ['search', /גוגל|google|חיפוש/i],
+  ['fennec', /דפדפן|פנק|fennec|אינטרנט/i],
+  ['google', /גוגל|google|חיפוש/i],
+  ['files', /מנהל (ה)?קבצים|קבצים/],
+  ['pango', /פנגו|pango/i],
+  ['cello', /סלופארק|סלו פארק|cello ?park/i],
+  ['tiktok', /טיק ?טוק|tik ?tok/i],
   ['spotify', /ספוטיפ|spotify/i],
   ['youtube', /יוטיוב|יוטוב|youtube/i],
+  ['settings', /הגדרות/],
   ['music', /מוזיקה|מוסיקה|שירים|vlc/i]
 ];
+const CLOSE = /(תסגור|תסגרי|תסגרו|סגור|תכבה|כבה)/;
+const ADDRESS = /(^|\s)ו?ת(פתח|סגור|סגרו|עשה|עשי|דליק|כבה|פעיל|עבור|חזור|ראה|חליף|תעורר|ירדם|לך|שים|נגן|שלח|תקשר|חפש|נווט|גביר|נמיך|עצור|פסיק)(י|ו)?(?=$|[\s.,!?])/;
 const VERB = /(תפתחי?|פתח|תדליק|הדלק|תפעיל|הפעל|תעבור|עבור|תחזור|חזור|תראה)/;
+
+let clockUntil = 0;
 
 function handleVoice(raw) {
   const txt = String(raw || '').trim();
   if (!txt) return;
+  // turning the microphone off works in every state
+  if (/(תסגור|תסגרי|תסגרו|תכבה|תכבי|תכבו|סגור|כבה)\s+(את\s+)?(ה)?מי?קרו?פון/.test(txt)) {
+    markActive();
+    react('cool', 2000);
+    setMic(false);
+    if (window.CarBotNative) window.CarBotNative.stopListening();
+    return;
+  }
+  // asking the time needs no address form
+  if (/מה השעה|(תגיד|תראה).*שעה/.test(txt)) {
+    markActive();
+    react('happy', 5000);
+    clockUntil = performance.now() + 5000;
+    return;
+  }
+  // only react when spoken to; other talk and radio are ignored
+  if (!ADDRESS.test(txt)) return;
   const now = performance.now();
   markActive();
   const command = VERB.test(txt) || txt.split(/\s+/).length <= 3;
@@ -213,6 +249,20 @@ function handleVoice(raw) {
   if (/נגן (השני|אחר)|(תעבור|תחליף) נגן/.test(txt)) {
     react('loved');
     if (window.CarBotNative) window.CarBotNative.nextMusicPlayer();
+    return;
+  }
+  const closing = CLOSE.test(txt);
+  if ((closing || VERB.test(txt)) && /נתונים/.test(txt)) {
+    openTarget('data');
+    return;
+  }
+  if ((closing || VERB.test(txt)) && /gps|ג'?י ?פי ?אס|חיישן|שירותי מיקום/i.test(txt) && !/מפות/.test(txt)) {
+    openTarget('location');
+    return;
+  }
+  // Android does not let one app close another, so bring Car Bot to the front
+  if (closing) {
+    openTarget('home', 'happy');
     return;
   }
   const target = command && TARGETS.find(([, re]) => re.test(txt));
@@ -618,8 +668,23 @@ function loop(now) {
   swayY += (goalSwayY - swayY) * Math.min(1, dt * 0.01);
   ctx.save();
   ctx.translate(swayX * r * 0.9, swayY * r * 0.6);
+  if (clockUntil && now >= clockUntil) {
+    clockUntil = 0;
+    react('loved', 2500);
+  }
+  if (clockUntil) {
+    const d = new Date();
+    const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.direction = 'ltr';
+    ctx.font = `700 ${Math.round(Math.min(w * 0.28, h * 0.45))}px sans-serif`;
+    ctx.fillText(time, w / 2, cy);
+  } else {
   drawEye(w / 2 - gap, cy, r, true, now, sleepState, drowsyLevel);
-  drawEye(w / 2 + gap, cy, r, false, now, sleepState, drowsyLevel);
+    drawEye(w / 2 + gap, cy, r, false, now, sleepState, drowsyLevel);
+  }
 
   if (sleepState === 'sleeping') {
     drawSleepZ(w / 2, cy, r, now);

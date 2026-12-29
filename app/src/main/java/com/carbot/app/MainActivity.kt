@@ -16,6 +16,7 @@ import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
@@ -35,19 +36,34 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.BLACK)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
             settings.setGeolocationEnabled(true)
             settings.mediaPlaybackRequiresUserGesture = false
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    return !request.url.toString().startsWith("file:///android_asset/")
+                }
+            }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) {
-                    request.grant(request.resources)
+                    val origin = request.origin?.toString().orEmpty()
+                    if (origin.startsWith("file:///android_asset/") || origin == "file://") {
+                        request.grant(request.resources)
+                    } else {
+                        request.deny()
+                    }
                 }
 
                 override fun onGeolocationPermissionsShowPrompt(
                     origin: String,
                     callback: GeolocationPermissions.Callback
                 ) {
-                    callback.invoke(origin, true, false)
+                    val allowed = origin.startsWith("file://")
+                    callback.invoke(origin, allowed, false)
                 }
             }
             addJavascriptInterface(CarBridge(), "CarBotNative")

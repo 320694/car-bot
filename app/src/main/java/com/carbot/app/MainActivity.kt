@@ -1,6 +1,5 @@
-MainActivity · KT
 package com.carbot.app
- 
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -26,36 +25,36 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
- 
+
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var musicIdx = 0
- 
+
     private var recognizer: SpeechRecognizer? = null
     private var wantListening = false
     private var resumed = false
     private val handler = Handler(Looper.getMainLooper())
     private val restart = Runnable { listen() }
- 
+
     private fun js(code: String) = webView.evaluateJavascript(code, null)
- 
+
     private fun stopWithMessage(message: String) {
         wantListening = false
         releaseRecognizer()
         js("onNativeSpeechStopped(${JSONObject.quote(message)})")
     }
- 
+
     private fun releaseRecognizer() {
         handler.removeCallbacks(restart)
         recognizer?.destroy()
         recognizer = null
     }
- 
+
     private fun scheduleListen(delayMs: Long) {
         handler.removeCallbacks(restart)
         handler.postDelayed(restart, delayMs)
     }
- 
+
     private fun listen() {
         if (!wantListening || !resumed) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
@@ -73,7 +72,7 @@ class MainActivity : Activity() {
                     if (text != null) js("handleVoice(${JSONObject.quote(text)})")
                     scheduleListen(300)
                 }
- 
+
                 override fun onError(error: Int) {
                     when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH,
@@ -82,7 +81,7 @@ class MainActivity : Activity() {
                         else -> stopWithMessage("שגיאת זיהוי דיבור מספר $error")
                     }
                 }
- 
+
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -99,7 +98,7 @@ class MainActivity : Activity() {
             )
         }
     }
- 
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (!wantListening) return
@@ -109,18 +108,18 @@ class MainActivity : Activity() {
             stopWithMessage("אין הרשאת מיקרופון")
         }
     }
- 
+
     override fun onPause() {
         resumed = false
         releaseRecognizer()
         super.onPause()
     }
- 
+
     override fun onDestroy() {
         releaseRecognizer()
         super.onDestroy()
     }
- 
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,7 +127,7 @@ class MainActivity : Activity() {
         hideSystemBars()
         stopService(Intent(this, OverlayService::class.java))
         requestNeededPermissions()
- 
+
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
             settings.javaScriptEnabled = true
@@ -154,7 +153,7 @@ class MainActivity : Activity() {
                         request.deny()
                     }
                 }
- 
+
                 override fun onGeolocationPermissionsShowPrompt(
                     origin: String,
                     callback: GeolocationPermissions.Callback
@@ -168,7 +167,7 @@ class MainActivity : Activity() {
         }
         setContentView(webView)
     }
- 
+
     override fun onResume() {
         super.onResume()
         resumed = true
@@ -176,7 +175,7 @@ class MainActivity : Activity() {
         hideSystemBars()
         stopService(Intent(this, OverlayService::class.java))
     }
- 
+
     private fun hideSystemBars() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
@@ -188,7 +187,7 @@ class MainActivity : Activity() {
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         )
     }
- 
+
     private fun requestNeededPermissions() {
         val perms = arrayOf(
             Manifest.permission.RECORD_AUDIO,
@@ -209,7 +208,7 @@ class MainActivity : Activity() {
             startActivity(intent)
         }
     }
- 
+
     inner class CarBridge {
         private fun launchWithBubble(intent: Intent) {
             if (Settings.canDrawOverlays(this@MainActivity)) {
@@ -223,7 +222,7 @@ class MainActivity : Activity() {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
         }
- 
+
         private fun collectMusicIntents(): List<Intent> {
             val list = mutableListOf<Intent>()
             val seen = mutableSetOf<String>()
@@ -241,7 +240,7 @@ class MainActivity : Activity() {
             }
             return list
         }
- 
+
         @JavascriptInterface
         fun startListening() {
             runOnUiThread {
@@ -253,7 +252,7 @@ class MainActivity : Activity() {
                 }
             }
         }
- 
+
         @JavascriptInterface
         fun stopListening() {
             runOnUiThread {
@@ -261,7 +260,7 @@ class MainActivity : Activity() {
                 releaseRecognizer()
             }
         }
- 
+
         @JavascriptInterface
         fun openApp(pkg: String) {
             runOnUiThread {
@@ -271,7 +270,7 @@ class MainActivity : Activity() {
                 launchWithBubble(launch)
             }
         }
- 
+
         @JavascriptInterface
         fun nextMusicPlayer() {
             runOnUiThread {
@@ -281,7 +280,7 @@ class MainActivity : Activity() {
                 launchWithBubble(players[musicIdx])
             }
         }
- 
+
         @JavascriptInterface
         fun openAppByName(rawQuery: String): Boolean {
             val clean = rawQuery.trim().lowercase()
@@ -290,7 +289,7 @@ class MainActivity : Activity() {
                 .removePrefix("אפליקציה ")
                 .trim()
             if (clean.isEmpty()) return false
- 
+
             val aliases = mapOf(
                 "וויז" to "waze",
                 "ווייז" to "waze",
@@ -309,7 +308,7 @@ class MainActivity : Activity() {
                 "בלוטוס" to "bluetooth"
             )
             val needle = aliases[clean] ?: clean
- 
+
             val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val apps = packageManager.queryIntentActivities(launcherIntent, 0)
             val best = apps.firstOrNull { info ->
@@ -321,7 +320,7 @@ class MainActivity : Activity() {
                 val pkg = info.activityInfo.packageName.lowercase()
                 label.contains(clean) || label.contains(needle) || pkg.contains(needle)
             } ?: return false
- 
+
             val targetPkg = best.activityInfo.packageName
             val launch = packageManager.getLaunchIntentForPackage(targetPkg) ?: return false
             runOnUiThread { launchWithBubble(launch) }
@@ -329,4 +328,3 @@ class MainActivity : Activity() {
         }
     }
 }
- 

@@ -263,6 +263,15 @@ function handleVoice(raw) {
   const now = performance.now();
   markActive();
 
+  // Waze in any spelling and any phrasing
+  if (/(^|\s)[ולה]?(ו{1,2}י{1,2}ז|waze)($|[\s.,!?])/i.test(txt)) {
+    lockedDone = false;
+    mood = 'excited';
+    manualUntil = now + 2200;
+    launchExternal('com.waze', 'וויז');
+    return;
+  }
+
   if (txt.includes('פרצוף')) {
     inventRandomFace();
     return;
@@ -281,7 +290,7 @@ function handleVoice(raw) {
 
   const openMatch = txt.match(/(?:תפתח|פתח|תדליק|הדלק|תפעיל|הפעל)\s+(.+)/);
   if (openMatch && openMatch[1]) {
-    const appQuery = openMatch[1].trim();
+    const appQuery = openMatch[1].trim().replace(/^(לי\s+)?(את\s+)?/, '');
     if (appQuery.includes('מוזיקה') || appQuery.includes('שירים')) {
       lockedDone = false;
       mood = 'loved';

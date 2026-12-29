@@ -5,6 +5,11 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.Manifest
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.widget.Toast
+import org.json.JSONObject
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Outline
@@ -27,6 +32,7 @@ class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private var container: FrameLayout? = null
     private var webView: WebView? = null
+    private var voice: VoiceListener? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -34,7 +40,14 @@ class OverlayService : Service() {
         super.onCreate()
         startForegroundNotice()
         showBubble()
+        voice = VoiceListener(
+            this,
+            { text -> webView?.evaluateJavascript("handleVoice(${JSONObject.quote(text)})", null) },
+            { message -> Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
+        ).also { if (VoiceListener.enabled) it.start(800) }
     }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
 
     private fun startForegroundNotice() {
         val channelId = "carbot_overlay"
@@ -55,7 +68,16 @@ class OverlayService : Service() {
             .setContentText("פעיל מעל המסך")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .build()
-        startForeground(1, note)
+        val micGranted =
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        var types = 0
+        if (Build.VERSION.SDK_INT >= 34) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        if (Build.VERSION.SDK_INT >= 30 && micGranted) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (Build.VERSION.SDK_INT >= 30 && types != 0) {
+            startForeground(1, note, types)
+        } else {
+            startForeground(1, note)
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
@@ -105,6 +127,14 @@ class OverlayService : Service() {
                     return !request.url.toString().startsWith("file:///android_asset/")
                 }
             }
+            addJavascriptInterface(
+                CarBridge(
+                    this@OverlayService,
+                    { target -> startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                    { }
+                ),
+                "CarBotNative"
+            )
             loadUrl("file:///android_asset/carbot.html?bubble=1")
         }
         frame.addView(wv, FrameLayout.LayoutParams(sizePx, sizePx))
@@ -155,6 +185,8 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        voice?.stop()
+        voice = null
         container?.let { runCatching { wm.removeView(it) } }
         webView?.destroy()
         container = null

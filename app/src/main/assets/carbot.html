@@ -89,6 +89,15 @@ let audioBaseline = null;
 let previousAudioLevel = null;
 let micIgnoreUntil = 0;
 let noiseCooldownUntil = 0;
+let loudFaceUntil = 0;
+
+function showLoudFace(now) {
+  lockedDone = false;
+  mood = 'scary';
+  manualUntil = now + 2600;
+  loudFaceUntil = manualUntil;
+  markActive();
+}
 
 function onMediaVolumeChanged() {
   micIgnoreUntil = performance.now() + 1500;
@@ -97,11 +106,9 @@ function onMediaVolumeChanged() {
 function onMediaVolumeChange(direction) {
   const now = performance.now();
   if (direction === 'loud') {
-    lockedDone = false;
-    mood = 'earmuffs';
-    manualUntil = now + 2600;
-    markActive();
+    showLoudFace(now);
   } else if (direction === 'low') {
+    loudFaceUntil = 0;
     lockedDone = false;
     mood = 'relief';
     manualUntil = now + 2200;
@@ -129,11 +136,8 @@ function onAudioLevel(rms) {
   }
 
   if (level >= 5.5 && baselineDelta >= 3.2 && recentDelta >= 1.2 && now >= noiseCooldownUntil) {
-    lockedDone = false;
-    mood = 'earmuffs';
-    manualUntil = now + 2600;
+    showLoudFace(now);
     noiseCooldownUntil = now + 8000;
-    markActive();
   }
 
   if (level <= audioBaseline + 1.5) {
@@ -640,27 +644,6 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   ctx.restore();
 }
 
-function drawEarmuffs(w, cy, r, gap) {
-  const left = w / 2 - gap - r * 0.92;
-  const right = w / 2 + gap + r * 0.92;
-  ctx.save();
-  ctx.strokeStyle = '#fff';
-  ctx.fillStyle = '#222';
-  ctx.lineWidth = r * 0.16;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(left, cy - r * 0.08);
-  ctx.quadraticCurveTo(w / 2, cy - r * 2.0, right, cy - r * 0.08);
-  ctx.stroke();
-  [left, right].forEach((x) => {
-    ctx.beginPath();
-    ctx.ellipse(x, cy, r * 0.25, r * 0.43, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  });
-  ctx.restore();
-}
-
 function drawSleepZ(cx, cy, r, now) {
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,0.65)';
@@ -688,7 +671,11 @@ function loop(now) {
     customFace = null;
     mood = cruiseKmh >= SCARY_KMH ? 'scary' : 'happy';
   }
-  if ((mood === 'earmuffs' || mood === 'relief') && now >= manualUntil) {
+  if (loudFaceUntil && now >= loudFaceUntil) {
+    loudFaceUntil = 0;
+    if (mood === 'scary') mood = cruiseKmh >= SCARY_KMH ? 'scary' : 'happy';
+  }
+  if (mood === 'relief' && now >= manualUntil) {
     mood = cruiseKmh >= SCARY_KMH ? 'scary' : 'happy';
   }
 
@@ -775,7 +762,6 @@ function loop(now) {
     ctx.font = `700 ${Math.round(Math.min(w * 0.28, h * 0.45))}px sans-serif`;
     ctx.fillText(time, w / 2, cy);
   } else {
-    if (mood === 'earmuffs') drawEarmuffs(w, cy, r, gap);
     drawEye(w / 2 - gap, cy, r, true, now, sleepState, drowsyLevel);
     drawEye(w / 2 + gap, cy, r, false, now, sleepState, drowsyLevel);
   }

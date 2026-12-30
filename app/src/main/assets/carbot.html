@@ -34,6 +34,13 @@ let eyeColor = EYE_COLORS[eyeColorIndex];
 colorBtn.style.background = eyeColor;
 colorBtn.addEventListener('click', e => { e.stopPropagation(); eyeColorIndex=(eyeColorIndex+1)%EYE_COLORS.length; eyeColor=EYE_COLORS[eyeColorIndex]; colorBtn.style.background=eyeColor; localStorage.setItem('carbot-eye-color',eyeColor); });
 let lastFullTap = 0;
+let finger = null, pressTimer = 0, pressing = false;
+function lookAt(x, y) {
+  const limit = (v) => Math.max(-1, Math.min(1, v));
+  finger = { x: limit(x), y: limit(y) };
+  markActive();
+}
+function lookEnd() { finger = null; }
 if (location.search.includes('bubble=1')) document.body.classList.add('bubble');
 
 function resize() {
@@ -146,7 +153,7 @@ function onAudioLevel(rms) {
     return;
   }
 
-  if (level >= 5.5 && baselineDelta >= 3.2 && recentDelta >= 1.2 && now >= noiseCooldownUntil) {
+  if (level >= 9 && baselineDelta >= 5 && recentDelta >= 2 && now >= noiseCooldownUntil) {
     showLoudFace(now);
     noiseCooldownUntil = now + 8000;
   }
@@ -258,7 +265,17 @@ canvas.addEventListener('pointerdown', (e) => {
   const now = performance.now();
   if (now - lastFullTap < 360) { lastFullTap = 0; if (window.CarBotNative && window.CarBotNative.startBubble) window.CarBotNative.startBubble(); }
   else { lastFullTap = now; nextTap(); }
+  pressTimer = setTimeout(() => { pressing = true; lookAtPoint(e); }, 450);
 });
+function lookAtPoint(e) {
+  lookAt((e.clientX - innerWidth / 2) / (innerWidth * 0.35), (e.clientY - innerHeight / 2) / (innerHeight * 0.35));
+}
+canvas.addEventListener('pointermove', (e) => { if (pressing) lookAtPoint(e); });
+['pointerup', 'pointercancel'].forEach((n) => canvas.addEventListener(n, () => {
+  clearTimeout(pressTimer);
+  pressing = false;
+  lookEnd();
+}));
 function react(m, ms = 2200) {
   lockedDone = false;
   mood = m;
@@ -315,6 +332,22 @@ function handleVoice(raw) {
     markActive();
     react('happy', 5000);
     clockUntil = performance.now() + 5000;
+    return;
+  }
+  // switching modes needs no address form; a bare "go back" returns to the other mode
+  const bubbleNow = document.body.classList.contains('bubble');
+  const wantFull = /מצב (ה)?(מסך )?(ה)?מלא/.test(txt);
+  const wantBubble = /מצב (ה)?בועה/.test(txt);
+  const back = /^ת[חכ]זור( אחורה| למצב (ה)?קודם)?$/.test(txt);
+  if (back && window.CarBotNative && window.CarBotNative.goBack()) {
+    react('happy');
+    return;
+  }
+  if (wantFull || wantBubble || back) {
+    markActive();
+    const toFull = wantFull || (!wantBubble && bubbleNow);
+    if (toFull && bubbleNow) openTarget('home', 'happy');
+    if (!toFull && !bubbleNow && window.CarBotNative) window.CarBotNative.startBubble();
     return;
   }
   // only react when spoken to; other talk and radio are ignored
@@ -432,6 +465,7 @@ micBtn.addEventListener('click', (e) => {
 });
 
 // lat: + turning right, fwd: + speeding up, - braking (m/s2)
+let above110 = false;
 function onMotion(lat, fwd, kmh) {
   const now = performance.now();
   const limit = (v) => Math.max(-1, Math.min(1, v));
@@ -445,13 +479,22 @@ function onMotion(lat, fwd, kmh) {
   const started = wasStopped && kmh > 6;
   if (kmh < 2) wasStopped = true;
   else if (kmh > 6) wasStopped = false;
+  // scared only on a very hard launch, or for a few seconds on passing 110
+  const passed110 = !above110 && kmh > 110;
+  if (kmh > 110) above110 = true;
+  else if (kmh < 105) above110 = false;
+  if (!lockedDone && (fwd > 3.5 || passed110)) {
+    react('scary', 3000);
+    return;
+  }
   if (lockedDone || now < manualUntil) return;
+  if (mood === 'scary' && !loudFaceUntil) mood = 'happy';
   if (fwd < -2.5) react('surprised', 1500);
-  else if (Math.abs(lat) > 4) react('scary', 1200);
+  else if (Math.abs(lat) > 4) react('surprised', 1200);
   else if (fwd > 2.5) react('launch', 1400);
   else if (Math.abs(lat) > 1.8) react('cheeky', 900);
   else if (started) react('excited', 1500);
-  else mood = kmh >= SCARY_KMH ? 'scary' : 'happy';
+  else mood = 'happy';
 }
 function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   ctx.save();
@@ -685,14 +728,14 @@ function loop(now) {
 
   if ((mood === 'waking' || mood === 'custom') && now >= manualUntil) {
     customFace = null;
-    mood = cruiseKmh >= SCARY_KMH ? 'scary' : 'happy';
+    mood = 'happy';
   }
   if (loudFaceUntil && now >= loudFaceUntil) {
     loudFaceUntil = 0;
-    if (mood === 'scary') mood = cruiseKmh >= SCARY_KMH ? 'scary' : 'happy';
+    if (mood === 'scary') mood = 'happy';
   }
   if (mood === 'relief' && now >= manualUntil) {
-    mood = cruiseKmh >= SCARY_KMH ? 'scary' : 'happy';
+    mood = 'happy';
   }
 
   const idleMs = now - lastActivityAt;
@@ -721,9 +764,10 @@ function loop(now) {
     idleY = sleepState === 'drowsy' ? 0.25 : 0;
   }
 
-  const goalX = Math.abs(targetX) > 0.15 ? targetX : idleX;
-  const goalY = Math.abs(targetY) > 0.15 ? targetY : idleY;
+  let goalX = Math.abs(targetX) > 0.15 ? targetX : idleX;
+  let goalY = Math.abs(targetY) > 0.15 ? targetY : idleY;
   const followRate = 0.008 + speedRatio * 0.008;
+  if (finger) { goalX = finger.x; goalY = finger.y; }
   lookX += (goalX - lookX) * Math.min(1, dt * followRate);
   lookY += (goalY - lookY) * Math.min(1, dt * followRate);
 

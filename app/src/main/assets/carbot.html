@@ -28,8 +28,8 @@ const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const micBtn = document.getElementById('micBtn');
 const colorBtn = document.getElementById('colorBtn');
-const EYE_COLORS = ['#20aaff','#ffffff','#ffd52a','#45ed76','#ff63d8','#a77bff'];
-let eyeColorIndex = Math.max(0, EYE_COLORS.indexOf(localStorage.getItem('carbot-eye-color') || '#20aaff'));
+const EYE_COLORS = ['#5fd8ff','#ffffff','#ffd52a','#45ed76','#ff63d8','#a77bff'];
+let eyeColorIndex = Math.max(0, EYE_COLORS.indexOf(localStorage.getItem('carbot-eye-color') || '#5fd8ff'));
 let eyeColor = EYE_COLORS[eyeColorIndex];
 colorBtn.style.background = eyeColor;
 colorBtn.addEventListener('click', e => { e.stopPropagation(); eyeColorIndex=(eyeColorIndex+1)%EYE_COLORS.length; eyeColor=EYE_COLORS[eyeColorIndex]; colorBtn.style.background=eyeColor; localStorage.setItem('carbot-eye-color',eyeColor); });
@@ -352,6 +352,11 @@ function handleVoice(raw) {
   }
   // only react when spoken to; other talk and radio are ignored
   if (!ADDRESS.test(txt)) return;
+  if (window.showFace && /תעשה (לי )?(פרצוף|הבעה)$/.test(txt)) {
+    markActive();
+    showFace(ALL, 3000);
+    return;
+  }
   const now = performance.now();
   markActive();
   const command = VERB.test(txt) || txt.split(/\s+/).length <= 3;
@@ -821,7 +826,7 @@ function loop(now) {
     ctx.direction = 'ltr';
     ctx.font = `700 ${Math.round(Math.min(w * 0.28, h * 0.45))}px sans-serif`;
     ctx.fillText(time, w / 2, cy);
-  } else {
+  } else if (!(window.drawFace && drawFace(w / 2, cy, r, gap, now, sleepState))) {
     drawEye(w / 2 - gap, cy, r, true, now, sleepState, drowsyLevel);
     drawEye(w / 2 + gap, cy, r, false, now, sleepState, drowsyLevel);
   }
@@ -830,10 +835,17 @@ function loop(now) {
     drawSleepZ(w / 2, cy, r, now);
   }
   ctx.restore();
-
+  if (document.body.classList.contains('bubble')) {
+    ctx.strokeStyle = 'rgba(190,225,255,0.8)';
+    ctx.lineWidth = u * 0.035;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, u / 2 - u * 0.025, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 </script>
+<script src="faces.js"></script>
 </body>
 </html>

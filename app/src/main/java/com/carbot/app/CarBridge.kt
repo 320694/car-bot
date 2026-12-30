@@ -19,6 +19,20 @@ class CarBridge(
 
     private val main = Handler(Looper.getMainLooper())
 
+
+    @JavascriptInterface
+    fun startBubble() {
+        main.post {
+            if (!Settings.canDrawOverlays(context)) return@post
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(Intent(context, OverlayService::class.java))
+            } else {
+                context.startService(Intent(context, OverlayService::class.java))
+            }
+            if (context is android.app.Activity) context.finish()
+        }
+    }
+
     @JavascriptInterface
     fun startListening() {
         main.post { onMic(true) }

@@ -31,6 +31,10 @@ class CarBridge(
 
 
     @JavascriptInterface
+    fun phone(action: String, arg: String): Boolean =
+        PhoneActions(context, launch).run(action, arg)
+
+    @JavascriptInterface
     fun goBack(): Boolean {
         val target = previous ?: return false
         when {

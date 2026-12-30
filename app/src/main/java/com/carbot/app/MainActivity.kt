@@ -159,11 +159,16 @@ class MainActivity : Activity() {
     }
 
     private fun requestNeededPermissions() {
-        val perms = arrayOf(
+        var perms = arrayOf(
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.READ_CALL_LOG,
+            Manifest.permission.ANSWER_PHONE_CALLS,
             Manifest.permission.RECORD_AUDIO,
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
         )
+        if (android.os.Build.VERSION.SDK_INT >= 31) perms += Manifest.permission.BLUETOOTH_CONNECT
         val missing = perms.filter {
             checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
         }

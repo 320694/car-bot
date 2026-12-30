@@ -14,15 +14,26 @@
   #micBtn.on { background: #c6283d; border-color: #ff8a9a; }
   #micBtn.on.warn { background: #b26a00; border-color: #ffc266; }
   body.bubble #micBtn { display: none; }
+  #colorBtn { position:fixed; right:18px; top:18px; width:42px; height:42px; border-radius:50%;
+    border:3px solid rgba(255,255,255,.8); background:#20aaff; box-shadow:0 0 16px currentColor; display:flex; }
+  body.bubble #colorBtn { display:none; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <button id="micBtn" aria-label="מיקרופון"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+<button id="colorBtn" aria-label="צבע עיניים"></button>
 <script>
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const micBtn = document.getElementById('micBtn');
+const colorBtn = document.getElementById('colorBtn');
+const EYE_COLORS = ['#20aaff','#ffffff','#ffd52a','#45ed76','#ff63d8','#a77bff'];
+let eyeColorIndex = Math.max(0, EYE_COLORS.indexOf(localStorage.getItem('carbot-eye-color') || '#20aaff'));
+let eyeColor = EYE_COLORS[eyeColorIndex];
+colorBtn.style.background = eyeColor;
+colorBtn.addEventListener('click', e => { e.stopPropagation(); eyeColorIndex=(eyeColorIndex+1)%EYE_COLORS.length; eyeColor=EYE_COLORS[eyeColorIndex]; colorBtn.style.background=eyeColor; localStorage.setItem('carbot-eye-color',eyeColor); });
+let lastFullTap = 0;
 if (location.search.includes('bubble=1')) document.body.classList.add('bubble');
 
 function resize() {
@@ -242,7 +253,12 @@ function nextTap() {
   cheer(step.text, 2400, true);
 }
 
-canvas.addEventListener('pointerdown', nextTap);
+canvas.addEventListener('pointerdown', (e) => {
+  if (document.body.classList.contains('bubble')) return;
+  const now = performance.now();
+  if (now - lastFullTap < 360) { lastFullTap = 0; if (window.CarBotNative && window.CarBotNative.startBubble) window.CarBotNative.startBubble(); }
+  else { lastFullTap = now; nextTap(); }
+});
 function react(m, ms = 2200) {
   lockedDone = false;
   mood = m;
@@ -537,7 +553,7 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   }
 
   if (sleepState === 'sleeping') {
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = eyeColor;
     ctx.lineWidth = r * 0.18;
     ctx.beginPath();
     ctx.arc(0, -r * 0.06, r * 0.68, Math.PI * 0.15, Math.PI * 0.85);
@@ -547,7 +563,7 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   }
 
   if (mood === 'relief') {
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = eyeColor;
     ctx.lineWidth = r * 0.14;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -574,7 +590,7 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = eyeColor;
   ctx.fill();
   ctx.clip();
 
@@ -607,7 +623,7 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   ctx.beginPath();
   ctx.arc(px, py, pr, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = eyeColor;
   ctx.beginPath();
   ctx.arc(px - pr * 0.32, py - pr * 0.32, pr * 0.3, 0, Math.PI * 2);
   ctx.fill();
@@ -657,7 +673,7 @@ function drawSleepZ(cx, cy, r, now) {
     const y = cy - r * 0.6 - t * r * 1.15;
     ctx.globalAlpha = alpha;
     ctx.font = `700 ${size.toFixed(0)}px sans-serif`;
-    ctx.fillText('Z', x, y);
+    ctx.globalAlpha = 0; // no text or symbols: face-only animation
   }
   ctx.restore();
 }
@@ -755,7 +771,7 @@ function loop(now) {
   if (clockUntil) {
     const d = new Date();
     const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = eyeColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'ltr';

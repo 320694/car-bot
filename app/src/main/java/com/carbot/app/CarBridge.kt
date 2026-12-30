@@ -15,13 +15,47 @@ class CarBridge(
 ) {
     companion object {
         private var musicIdx = 0
+        private var current = "bubble"
+        private var previous: String? = null
+
+        // shared by the bubble and the full screen
+        fun remember(state: String) {
+            if (state != current) {
+                previous = current
+                current = state
+            }
+        }
     }
 
     private val main = Handler(Looper.getMainLooper())
 
 
     @JavascriptInterface
+    fun goBack(): Boolean {
+        val target = previous ?: return false
+        when {
+            target == "bubble" && current != "home" -> {
+                // leave the other app: show the home screen under the bubble
+                remember(target)
+                main.post {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }
+            }
+            target == "bubble" -> startBubble()
+            target.startsWith("name:") -> return openAppByName(target.removePrefix("name:"))
+            else -> return openTarget(target)
+        }
+        return true
+    }
+
+    @JavascriptInterface
     fun startBubble() {
+        remember("bubble")
         main.post {
             if (!Settings.canDrawOverlays(context)) return@post
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -81,6 +115,7 @@ class CarBridge(
         fun openTarget(key: String): Boolean {
                 val target = when (key) {
                     "home" -> Intent(context, MainActivity::class.java)
+                        .putExtra("full", true)
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                     "settings" -> Intent(Settings.ACTION_SETTINGS)
                     "location" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
@@ -112,6 +147,7 @@ class CarBridge(
                     "music" -> findApp("org.videolan.vlc") ?: collectMusicIntents().firstOrNull()
                     else -> null
                 } ?: return false
+            remember(key)
             main.post { runCatching { launch(target) } }
             return true
         }
@@ -178,6 +214,7 @@ class CarBridge(
 
             val targetPkg = best.activityInfo.packageName
             val target = context.packageManager.getLaunchIntentForPackage(targetPkg) ?: return false
+            remember("name:$rawQuery")
             main.post { launch(target) }
             return true
         }

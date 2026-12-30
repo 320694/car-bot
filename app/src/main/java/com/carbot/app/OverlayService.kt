@@ -170,6 +170,14 @@ class OverlayService : Service() {
         var moved = false
         var lastTapAt = 0L
         var pendingTap: Runnable? = null
+        var following = false
+        // holding still makes the eyes follow the finger; moving first drags the bubble
+        val hold = Runnable { following = true }
+        fun look(ev: MotionEvent) {
+            val x = (ev.x - sizePx / 2f) / (sizePx / 2f)
+            val y = (ev.y - sizePx / 2f) / (sizePx / 2f)
+            webView?.evaluateJavascript("lookAt($x,$y)", null)
+        }
         touchCatcher.setOnTouchListener { _, ev ->
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -178,27 +186,40 @@ class OverlayService : Service() {
                     touchX = ev.rawX
                     touchY = ev.rawY
                     moved = false
+                    following = false
+                    touchCatcher.postDelayed(hold, 450)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (following) {
+                        look(ev)
+                        return@setOnTouchListener true
+                    }
                     val dx = (touchX - ev.rawX).toInt()
                     val dy = (ev.rawY - touchY).toInt()
-                    if (abs(dx) > 10 || abs(dy) > 10) moved = true
+                    if (abs(dx) > 20 || abs(dy) > 20) {
+                        moved = true
+                        touchCatcher.removeCallbacks(hold)
+                    }
                     params.x = startX + dx
                     params.y = startY + dy
                     wm.updateViewLayout(frame, params)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
+                    touchCatcher.removeCallbacks(hold)
+                    webView?.evaluateJavascript("lookEnd()", null)
+                    if (!moved && !following) {
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (now - lastTapAt in 1..360) {
                             pendingTap?.let { touchCatcher.removeCallbacks(it) }
                             pendingTap = null
                             lastTapAt = 0L
                             val open = Intent(this, MainActivity::class.java).apply {
+                                putExtra("full", true)
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                             }
+                            CarBridge.remember("home")
                             startActivity(open)
                             stopSelf()
                         } else {
@@ -208,6 +229,11 @@ class OverlayService : Service() {
                             touchCatcher.postDelayed(tap, 370)
                         }
                     }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    touchCatcher.removeCallbacks(hold)
+                    webView?.evaluateJavascript("lookEnd()", null)
                     true
                 }
                 else -> false

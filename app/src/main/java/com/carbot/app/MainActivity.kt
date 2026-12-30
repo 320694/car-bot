@@ -65,7 +65,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
-        stopService(Intent(this, OverlayService::class.java))
+        fullScreen = wantsFull(intent)
+        if (fullScreen) stopService(Intent(this, OverlayService::class.java))
         requestNeededPermissions()
         VoiceListener.enabled = prefs.getBoolean("mic", false)
 
@@ -123,7 +124,26 @@ class MainActivity : Activity() {
         if (VoiceListener.enabled) voice.start(300)
         webView.evaluateJavascript("setMic(${VoiceListener.enabled})", null)
         hideSystemBars()
-        stopService(Intent(this, OverlayService::class.java))
+        if (fullScreen) stopService(Intent(this, OverlayService::class.java))
+    }
+
+    private var fullScreen = false
+
+    private fun wantsFull(i: Intent) =
+        i.getBooleanExtra("full", false) || i.hasCategory(Intent.CATEGORY_HOME)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        fullScreen = wantsFull(intent)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !fullScreen && Settings.canDrawOverlays(this)) {
+            startForegroundService(Intent(this, OverlayService::class.java))
+            finish()
+        }
     }
 
     private fun hideSystemBars() {

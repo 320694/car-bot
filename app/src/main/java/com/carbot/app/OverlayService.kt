@@ -168,6 +168,8 @@ class OverlayService : Service() {
         var touchX = 0f
         var touchY = 0f
         var moved = false
+        var lastTapAt = 0L
+        var pendingTap: Runnable? = null
         touchCatcher.setOnTouchListener { _, ev ->
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -189,11 +191,22 @@ class OverlayService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        val open = Intent(this, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastTapAt in 1..360) {
+                            pendingTap?.let { touchCatcher.removeCallbacks(it) }
+                            pendingTap = null
+                            lastTapAt = 0L
+                            val open = Intent(this, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            }
+                            startActivity(open)
+                            stopSelf()
+                        } else {
+                            lastTapAt = now
+                            val tap = Runnable { webView?.evaluateJavascript("nextTap()", null); pendingTap = null }
+                            pendingTap = tap
+                            touchCatcher.postDelayed(tap, 370)
                         }
-                        startActivity(open)
-                        stopSelf()
                     }
                     true
                 }

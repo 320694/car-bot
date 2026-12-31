@@ -311,10 +311,36 @@ const TARGETS = [
   ['music', /מוזיקה|מוסיקה|שירים|vlc/i]
 ];
 const CLOSE = /(תסגור|תסגרי|תסגרו|סגור|תכבה|כבה)/;
-const ADDRESS = /(^|\s)ו?ת(פתח|סגור|סגרו|עשה|עשי|דליק|כבה|פעיל|עבור|חזור|ראה|חליף|תעורר|ירדם|לך|שים|נגן|שלח|תקשר|חפש|נווט|גביר|נמיך|עצור|פסיק)(י|ו)?(?=$|[\s.,!?])/;
+const ADDRESS = /(^|\s)ו?ת(פתח|סגור|סגרו|עשה|עשי|דליק|כבה|פעיל|עבור|חזור|ראה|חליף|תעורר|ירדם|לך|שים|נגן|שלח|תקשר|חפש|נווט|תחבר|ענה|נתק|חייג|גביר|נמיך|עצור|פסיק)(י|ו)?(?=$|[\s.,!?])/;
 const VERB = /(תפתחי?|פתח|תדליק|הדלק|תפעיל|הפעל|תעבור|עבור|תחזור|חזור|תראה)/;
 
 let clockUntil = 0;
+
+function phoneAction(action, arg = '', face = 'hh.s.b') {
+  markActive();
+  const ok = window.CarBotNative && window.CarBotNative.phone(action, arg);
+  react(ok ? 'happy' : 'dunno', 3000);
+  if (ok && window.showFace) showFace([face], 3000);
+}
+function phoneCommand(txt) {
+  if (/בלוטו|bluetooth/i.test(txt)) {
+    // only switching on has a system dialog; off and connect go to settings
+    phoneAction(/(תדליק|תפעיל|תפתח)/.test(txt) ? 'btOn' : 'btSettings', '', 'OOb.Db');
+    return true;
+  }
+  if (/שיחות אחרונות|יומן שיחות/.test(txt)) { phoneAction('recent', '', 'oou_..'); return true; }
+  if (/^(בבקשה )?תענ[הי]( לשיחה| לטלפון)?$/.test(txt)) { phoneAction('answer'); return true; }
+  if (/תנת[קי]( את)?( ה?שיחה)?|תסגור( את)? ה?שיחה/.test(txt)) { phoneAction('hangup', '', 'cc.s..'); return true; }
+  const call = txt.match(/(תתקשרי?|תחייגי?)\s*(.*)/);
+  if (!call) return false;
+  const who = call[2].replace(/^(אל |למספר |לטלפון |ל-?)/, '').trim();
+  const digits = who.replace(/[\s\-().]/g, '');
+  if (/(ה)?שיחה (ה)?אחרונה|(ה)?אחרון/.test(who)) phoneAction('last');
+  else if (/^[+*#]?\d[\d*#]{1,}$/.test(digits)) phoneAction('number', digits);
+  else if (who) phoneAction('name', who);
+  else react('dunno', 3000);
+  return true;
+}
 
 function handleVoice(raw) {
   const txt = String(raw || '').trim();
@@ -352,6 +378,7 @@ function handleVoice(raw) {
   }
   // only react when spoken to; other talk and radio are ignored
   if (!ADDRESS.test(txt)) return;
+  if (phoneCommand(txt)) return;
   if (window.showFace && /תעשה (לי )?(פרצוף|הבעה)$/.test(txt)) {
     markActive();
     showFace(ALL, 3000);

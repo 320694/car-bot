@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         fullScreen = wantsFull(intent)
         if (fullScreen) stopService(Intent(this, OverlayService::class.java))
         requestNeededPermissions()
-        VoiceListener.enabled = prefs.getBoolean("mic", false)
+        VoiceListener.enabled = prefs.getBoolean("mic", true)
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)

@@ -40,6 +40,8 @@ class OverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        VoiceListener.enabled = getSharedPreferences("carbot", MODE_PRIVATE)
+            .getBoolean("mic", true)
         startForegroundNotice()
         showBubble()
         voice = VoiceListener(
@@ -65,6 +67,20 @@ class OverlayService : Service() {
         noteBuilder?.let {
             getSystemService(NotificationManager::class.java)
                 .notify(1, it.setContentText("פעיל מעל המסך").build())
+        }
+    }
+
+    private fun turnMicOn() {
+        VoiceListener.enabled = true
+        getSharedPreferences("carbot", MODE_PRIVATE).edit().putBoolean("mic", true).apply()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            voice?.start()
+        }
+        noteBuilder?.let {
+            getSystemService(NotificationManager::class.java)
+                .notify(1, it.setContentText("מאזין לפקודות קוליות").build())
         }
     }
 
@@ -154,7 +170,7 @@ class OverlayService : Service() {
                 CarBridge(
                     this@OverlayService,
                     { target -> startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                    { on -> if (!on) turnMicOff() }
+                    { on -> if (on) turnMicOn() else turnMicOff() }
                 ),
                 "CarBotNative"
             )

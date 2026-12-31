@@ -121,7 +121,7 @@ function mouth(m, s) {
 function drawFace(cx, cy, r, gap, now, sleepState) {
   if (extra && now > extra.until) extra = null;
   if (!extra && sleepState === 'awake' && mood === 'happy' && now > nextIdle) {
-    if (nextIdle) showFace(ALL, 2000);
+    if (nextIdle) showFace([...FACES.hello, ...FACES.cool, ...FACES.play], 2000);
     nextIdle = now + 15000 + Math.random() * 15000;
   }
   if (sleepState !== 'awake' || lockedDone) return false;

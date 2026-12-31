@@ -535,6 +535,9 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   const bounceY = mood === 'loved' && sleepState === 'awake'
     ? -Math.abs(Math.sin(now / 210)) * r * 0.08
     : 0;
+  const idleBreath = sleepState === 'awake' && !lockedDone && cruiseKmh < 3
+    ? Math.sin(now / 1500 + (isLeft ? 0 : 0.16)) * r * 0.018
+    : 0;
   const cruiseBob = sleepState === 'awake' && !lockedDone && cruiseKmh > 3
     ? Math.sin(now / (420 - speedRatio * 240) + (isLeft ? 0 : 0.4)) * r * (0.02 + speedRatio * 0.045)
     : 0;
@@ -555,11 +558,11 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
       : mood === 'dunno'
         ? -r * 0.22
         : lookY * r * 0.16;
-  ctx.translate(cx + eyeShiftX, cy + eyeShiftY + bounceY + cruiseBob + breathY);
+  ctx.translate(cx + eyeShiftX, cy + eyeShiftY + bounceY + idleBreath + cruiseBob + breathY);
 
   if (mood === 'launch' && sleepState === 'awake') {
-    const jitterX = Math.sin(now / 28) * r * 0.06;
-    const jitterY = Math.cos(now / 23) * r * 0.05;
+    const jitterX = Math.sin(now / 115) * r * 0.025;
+    const jitterY = Math.cos(now / 145) * r * 0.02;
     ctx.translate(jitterX, -r * 0.34 + jitterY);
     ctx.scale(1.16, 0.72);
   }
@@ -669,8 +672,8 @@ function drawEye(cx, cy, r, isLeft, now, sleepState, drowsyLevel) {
   ctx.fill();
   ctx.clip();
 
-  const fearJitterX = mood === 'scary' ? Math.sin(now / 22) * r * 0.04 : 0;
-  const fearJitterY = mood === 'scary' ? Math.cos(now / 19) * r * 0.04 : 0;
+  const fearJitterX = mood === 'scary' ? Math.sin(now / 150) * r * 0.012 : 0;
+  const fearJitterY = mood === 'scary' ? Math.cos(now / 180) * r * 0.01 : 0;
   const px = (cf
     ? (isLeft ? cf.lookL : cf.lookR) * r * 0.62
     : mood === 'whatNow' || mood === 'dunno'

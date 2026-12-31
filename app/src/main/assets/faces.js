@@ -19,6 +19,7 @@ const OLD = { happy:'eec...', excited:'OOb.Db', loved:'hh.sk.', cool:'oocsG.', s
 for (const k in FACES) FACES[k] = FACES[k].replace(/ (?=[of]\.\.)/g, '').split(' ');
 const ALL = Object.values(FACES).flat().filter((c) => c.length >= 5);
 let extra = null, nextIdle = 0;
+let displayedCode = null, faceTransition = null;
 function showFace(list, ms = 2200) {
   extra = { code: pick2(list), until: performance.now() + ms };
 }
@@ -31,7 +32,7 @@ react = function (m, ms = 2200) {
   // half the time the old face, half the time one of the new ones
   if (!same) {
     extra = null;
-    if (MOOD_GROUP[m] && Math.random() < 0.5) showFace(FACES[MOOD_GROUP[m]], ms);
+    if (MOOD_GROUP[m] && Math.random() < 0.4) showFace(FACES[MOOD_GROUP[m]], ms);
   }
 };
 const baseTap = nextTap;
@@ -92,7 +93,7 @@ function pupil(p, s, side, now, spin) {
   let x = { l: -0.4, r: 0.4, X: -side * 0.4, D: side * 0.4 }[p] || 0;
   let y = { u: -0.4, d: 0.4 }[p] || 0;
   x += lookX * 0.35; y += lookY * 0.35;
-  if (spin) { x = Math.cos(now / 160) * 0.4; y = Math.sin(now / 160) * 0.4; }
+  if (spin) { x = Math.cos(now / 900) * 0.22; y = Math.sin(now / 900) * 0.22; }
   const size = s * (p === 't' ? 0.18 : p === 'b' ? 0.55 : 0.4);
   const glow = ctx.fillStyle;
   ctx.shadowBlur = 0;
@@ -121,22 +122,44 @@ function mouth(m, s) {
 function drawFace(cx, cy, r, gap, now, sleepState) {
   if (extra && now > extra.until) extra = null;
   if (!extra && sleepState === 'awake' && mood === 'happy' && now > nextIdle) {
-    if (nextIdle) showFace([...FACES.hello, ...FACES.cool, ...FACES.play], 2000);
+    if (nextIdle) showFace(FACES.hello, 2000);
     nextIdle = now + 15000 + Math.random() * 15000;
   }
   if (sleepState !== 'awake' || lockedDone) return false;
   const code = extra ? extra.code : OLD[mood];
   if (!code) return false;
+  if (code !== displayedCode) {
+    faceTransition = {
+      from: displayedCode || code,
+      to: code,
+      startedAt: now
+    };
+    displayedCode = code;
+  }
+  if (faceTransition) {
+    const progress = Math.min(1, (now - faceTransition.startedAt) / 320);
+    const eased = progress * progress * (3 - 2 * progress);
+    drawFaceCode(faceTransition.from, cx, cy, r, gap, now, 1 - eased);
+    drawFaceCode(faceTransition.to, cx, cy, r, gap, now, eased);
+    if (progress === 1) faceTransition = null;
+  } else {
+    drawFaceCode(code, cx, cy, r, gap, now, 1);
+  }
+  return true;
+}
+
+function drawFaceCode(code, cx, cy, r, gap, now, alpha) {
   const [L, R, p, m, x, a] = code.padEnd(6, '.');
   const s = r * 0.95;
   let dx = lookX * r * 0.2, dy = lookY * r * 0.2;
-  if (a === 'b') dy -= Math.abs(Math.sin(now / 160)) * r * 0.25;
-  if (a === 's') dx += Math.sin(now / 30) * r * 0.08;
-  if (a === 'f') dy += Math.sin(now / 400) * r * 0.15;
-  if (a === 'n') dy += Math.sin(now / 150) * r * 0.12;
-  if (a === 'a') dx += Math.sin(now / 350) * r * 0.3;
-  const zoom = a === 'p' ? 1 + Math.sin(now / 130) * 0.1 : 1;
+  if (a === 'b') dy -= Math.abs(Math.sin(now / 460)) * r * 0.1;
+  if (a === 's') dx += Math.sin(now / 170) * r * 0.025;
+  if (a === 'f') dy += Math.sin(now / 780) * r * 0.07;
+  if (a === 'n') dy += Math.sin(now / 680) * r * 0.055;
+  if (a === 'a') dx += Math.sin(now / 900) * r * 0.12;
+  const zoom = a === 'p' ? 1 + Math.sin(now / 520) * 0.04 : 1;
   ctx.save();
+  ctx.globalAlpha *= alpha;
   ctx.fillStyle = ctx.strokeStyle = ctx.shadowColor = eyeColor;
   ctx.lineWidth = s * 0.3;
   ctx.lineCap = ctx.lineJoin = 'round';

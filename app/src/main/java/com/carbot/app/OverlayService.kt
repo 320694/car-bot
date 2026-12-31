@@ -13,6 +13,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
@@ -25,11 +26,14 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import kotlin.math.abs
 
 class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private var container: FrameLayout? = null
+    private var closeTarget: View? = null
     private var webView: WebView? = null
     private var voice: VoiceListener? = null
     private var motion: MotionSensor? = null
@@ -117,6 +121,68 @@ class OverlayService : Service() {
         } else {
             startForeground(1, note)
         }
+    }
+
+    private fun showCloseTarget(type: Int) {
+        if (closeTarget != null) return
+
+        val density = resources.displayMetrics.density
+        val target = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(
+                (16 * density).toInt(),
+                (6 * density).toInt(),
+                (16 * density).toInt(),
+                (6 * density).toInt()
+            )
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 20 * density
+                setColor(Color.argb(220, 24, 24, 24))
+            }
+        }
+        target.addView(
+            TextView(this).apply {
+                text = "X"
+                textSize = 26f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.rgb(205, 45, 55))
+                }
+                contentDescription = "סגירת הבועה"
+            },
+            LinearLayout.LayoutParams((54 * density).toInt(), (54 * density).toInt())
+        )
+        target.addView(
+            TextView(this).apply {
+                text = "שחרר כדי לסגור"
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+            }
+        )
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            (108 * density).toInt(),
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        }
+        wm.addView(target, params)
+        closeTarget = target
+    }
+
+    private fun hideCloseTarget() {
+        closeTarget?.let { wm.removeView(it) }
+        closeTarget = null
     }
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
@@ -216,6 +282,7 @@ class OverlayService : Service() {
                     if (abs(dx) > 20 || abs(dy) > 20) {
                         moved = true
                         touchCatcher.removeCallbacks(hold)
+                        showCloseTarget(type)
                     }
                     params.x = startX + dx
                     params.y = startY + dy
@@ -225,6 +292,18 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_UP -> {
                     touchCatcher.removeCallbacks(hold)
                     webView?.evaluateJavascript("lookEnd()", null)
+                    val density = resources.displayMetrics.density
+                    val display = resources.displayMetrics
+                    val inCloseTarget = moved &&
+                        ev.rawY >= display.heightPixels - (108 * density) &&
+                        abs(ev.rawX - display.widthPixels / 2f) <= 100 * density
+                    hideCloseTarget()
+                    if (inCloseTarget) {
+                        pendingTap?.let { touchCatcher.removeCallbacks(it) }
+                        pendingTap = null
+                        stopSelf()
+                        return@setOnTouchListener true
+                    }
                     if (!moved && !following) {
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (now - lastTapAt in 1..360) {
@@ -250,6 +329,7 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_CANCEL -> {
                     touchCatcher.removeCallbacks(hold)
                     webView?.evaluateJavascript("lookEnd()", null)
+                    hideCloseTarget()
                     true
                 }
                 else -> false
@@ -263,6 +343,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        hideCloseTarget()
         motion?.stop()
         motion = null
         voice?.stop()

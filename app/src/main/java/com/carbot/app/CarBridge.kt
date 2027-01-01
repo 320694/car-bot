@@ -30,6 +30,18 @@ class CarBridge(
     private val main = Handler(Looper.getMainLooper())
 
 
+    var reply: (String) -> Unit = {}
+
+    @JavascriptInterface
+    fun askSmart(text: String): Boolean = Gemini.ask(context, text) { result ->
+        main.post { reply("onSmart(${org.json.JSONObject.quote(result)})") }
+    }
+
+    @JavascriptInterface
+    fun settings() {
+        main.post { (context as? MainActivity)?.showKeyDialog() }
+    }
+
     @JavascriptInterface
     fun phone(action: String, arg: String): Boolean =
         PhoneActions(context, launch).run(action, arg)

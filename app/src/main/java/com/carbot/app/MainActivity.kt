@@ -97,7 +97,8 @@ class MainActivity : Activity() {
                 }
             }
             addJavascriptInterface(
-                CarBridge(this@MainActivity, ::launchWithBubble, ::setMic),
+                CarBridge(this@MainActivity, ::launchWithBubble, ::setMic)
+                    .also { it.reply = { code -> webView.evaluateJavascript(code, null) } },
                 "CarBotNative"
             )
             webViewClient = object : WebViewClient() {
@@ -144,6 +145,30 @@ class MainActivity : Activity() {
             startForegroundService(Intent(this, OverlayService::class.java))
             finish()
         }
+    }
+
+    fun showKeyDialog() {
+        val input = android.widget.EditText(this).apply {
+            hint = "מפתח Gemini API (ריק = מחיקה)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("הגדרות חכמות")
+            .setView(input)
+            .setNegativeButton("ביטול", null)
+            .setPositiveButton("שמור") { _, _ ->
+                val key = input.text.toString()
+                Gemini.saveKey(this, key)
+                Gemini.ask(this, "שלום") { result ->
+                    val error = JSONObject(result).opt("error")
+                    val message = if (error == null) "המפתח עובד" else "שגיאה $error"
+                    runOnUiThread {
+                        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .show()
     }
 
     private fun hideSystemBars() {

@@ -35,6 +35,8 @@ class PhoneActions(private val context: Context, private val launch: (Intent) ->
             "recent" -> open(Intent(Intent.ACTION_VIEW).setType(CallLog.Calls.CONTENT_TYPE))
             "answer" -> answer()
             "hangup" -> hangUp()
+            "navigate" -> open(Intent(Intent.ACTION_VIEW, Uri.parse("https://waze.com/ul?navigate=yes&q=" + Uri.encode(arg))))
+            "search" -> open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(arg))))
             else -> false
         }
     }.getOrDefault(false)

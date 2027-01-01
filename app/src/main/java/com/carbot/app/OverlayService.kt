@@ -237,7 +237,7 @@ class OverlayService : Service() {
                     this@OverlayService,
                     { target -> startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                     { on -> if (on) turnMicOn() else turnMicOff() }
-                ),
+                ).also { it.reply = { code -> webView?.evaluateJavascript(code, null) } },
                 "CarBotNative"
             )
             loadUrl("file:///android_asset/carbot.html?bubble=1")

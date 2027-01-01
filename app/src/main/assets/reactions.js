@@ -86,11 +86,21 @@ const WORDS = [
 // AI mode: Gemini is used only after "תתחבר לגימיני", and only when nothing local matches
 const aiOn = () => { try { return localStorage.getItem('ai') === '1'; } catch (e) { return false; } };
 const dot = document.createElement('div');
-dot.style.cssText = 'position:fixed;top:12%;left:50%;width:10px;height:10px;margin-left:-5px;' +
-  'border-radius:50%;background:#2ee66b;box-shadow:0 0 8px #2ee66b;pointer-events:none;z-index:9';
+// small dot at the upper left of the face: steady = microphone on, blinking = connected to AI
+dot.style.cssText = 'position:fixed;width:3vmin;height:3vmin;min-width:4px;min-height:4px;' +
+  'left:calc(50vw - 25vmin);top:calc(50vh - 35vmin);border-radius:50%;background:#2ee66b;' +
+  'box-shadow:0 0 1.5vmin #2ee66b;pointer-events:none;z-index:9';
 document.body.appendChild(dot);
+const micIsOn = () => {
+  const native = window.CarBotNative;
+  if (native && native.micOn) return native.micOn();
+  return document.getElementById('micBtn').classList.contains('on');
+};
 let blinkOn = true;
-const showDot = () => { blinkOn = !blinkOn; dot.style.opacity = aiOn() ? (blinkOn ? '1' : '0.2') : '0'; };
+const showDot = () => {
+  blinkOn = !blinkOn;
+  dot.style.opacity = !micIsOn() ? '0' : aiOn() && !blinkOn ? '0.1' : '1';
+};
 showDot();
 setInterval(showDot, 600);
 function setAi(on) {

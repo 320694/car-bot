@@ -92,7 +92,7 @@ function pupil(p, s, side, now, spin) {
   if (p === 'n' || p === '.') return;
   let x = { l: -0.4, r: 0.4, X: -side * 0.4, D: side * 0.4 }[p] || 0;
   let y = { u: -0.4, d: 0.4 }[p] || 0;
-  x += lookX * 0.35; y += lookY * 0.35;
+  x += lookX * 0.35 + Math.sin(now / 1300) * 0.1; y += lookY * 0.35 + Math.sin(now / 1700) * 0.07;
   if (spin) { x = Math.cos(now / 900) * 0.22; y = Math.sin(now / 900) * 0.22; }
   const size = s * (p === 't' ? 0.18 : p === 'b' ? 0.55 : 0.4);
   const glow = ctx.fillStyle;
@@ -122,7 +122,7 @@ function mouth(m, s) {
 function drawFace(cx, cy, r, gap, now, sleepState) {
   if (extra && now > extra.until) extra = null;
   if (!extra && sleepState === 'awake' && mood === 'happy' && now > nextIdle) {
-    if (nextIdle) showFace(FACES.hello, 2000);
+    if (nextIdle) showFace(['oob..f', 'oor..a', 'ool..a', 'ooc..n', 'eeb..f', 'oou..f', 'o<cps.'], 2600);
     nextIdle = now + 15000 + Math.random() * 15000;
   }
   if (sleepState !== 'awake' || lockedDone) return false;
@@ -137,10 +137,10 @@ function drawFace(cx, cy, r, gap, now, sleepState) {
     displayedCode = code;
   }
   if (faceTransition) {
-    const progress = Math.min(1, (now - faceTransition.startedAt) / 320);
-    const eased = progress * progress * (3 - 2 * progress);
-    drawFaceCode(faceTransition.from, cx, cy, r, gap, now, 1 - eased);
-    drawFaceCode(faceTransition.to, cx, cy, r, gap, now, eased);
+    const progress = Math.min(1, (now - faceTransition.startedAt) / 380);
+    const half = progress < 0.5 ? 1 - progress * 2 : progress * 2 - 1;
+    const openness = half * half * (3 - 2 * half);
+    drawFaceCode(progress < 0.5 ? faceTransition.from : faceTransition.to, cx, cy, r, gap, now, openness);
     if (progress === 1) faceTransition = null;
   } else {
     drawFaceCode(code, cx, cy, r, gap, now, 1);
@@ -148,7 +148,7 @@ function drawFace(cx, cy, r, gap, now, sleepState) {
   return true;
 }
 
-function drawFaceCode(code, cx, cy, r, gap, now, alpha) {
+function drawFaceCode(code, cx, cy, r, gap, now, openness) {
   const [L, R, p, m, x, a] = code.padEnd(6, '.');
   const s = r * 0.95;
   let dx = lookX * r * 0.2, dy = lookY * r * 0.2;
@@ -157,9 +157,11 @@ function drawFaceCode(code, cx, cy, r, gap, now, alpha) {
   if (a === 'f') dy += Math.sin(now / 780) * r * 0.07;
   if (a === 'n') dy += Math.sin(now / 680) * r * 0.055;
   if (a === 'a') dx += Math.sin(now / 900) * r * 0.12;
-  const zoom = a === 'p' ? 1 + Math.sin(now / 520) * 0.04 : 1;
+  // every face breathes a little, also those without their own animation
+  dy += Math.sin(now / 900) * r * 0.035;
+  const zoom = (a === 'p' ? 1 + Math.sin(now / 520) * 0.04 : 1) + Math.sin(now / 1100) * 0.018;
   ctx.save();
-  ctx.globalAlpha *= alpha;
+  ctx.globalAlpha *= 0.35 + 0.65 * openness;
   ctx.fillStyle = ctx.strokeStyle = ctx.shadowColor = eyeColor;
   ctx.lineWidth = s * 0.3;
   ctx.lineCap = ctx.lineJoin = 'round';
@@ -168,7 +170,7 @@ function drawFaceCode(code, cx, cy, r, gap, now, alpha) {
     ctx.save();
     ctx.translate(cx + side * gap + dx, cy + dy);
     const open = !'hc-><'.includes(t);
-    ctx.scale(zoom, zoom * (open ? Math.max(0.08, 1 - blink) : 1));
+    ctx.scale(zoom, zoom * Math.max(0.06, openness * (open ? 1 - blink : 1)));
     ctx.shadowBlur = s * 0.45;
     if (shape(t, s, side)) pupil(p, s, side, now, a === 'r');
     ctx.restore();

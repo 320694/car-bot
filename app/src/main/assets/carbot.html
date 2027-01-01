@@ -17,10 +17,14 @@
   #colorBtn { position:fixed; right:18px; top:18px; width:42px; height:42px; border-radius:50%;
     border:3px solid rgba(255,255,255,.8); background:#20aaff; box-shadow:0 0 16px currentColor; display:flex; }
   body.bubble #colorBtn { display:none; }
+  #keyBtn { position: fixed; top: 16px; left: 16px; width: 44px; height: 44px; border-radius: 50%;
+    background: #222; color: #fff; border: 2px solid #666; font-size: 22px; z-index: 5; }
+  body.bubble #keyBtn { display: none; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<button id="keyBtn" aria-label="הגדרות חכמות" onclick="window.CarBotNative && window.CarBotNative.settings()">⚙</button>
 <button id="micBtn" class="on" aria-label="מיקרופון"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <button id="colorBtn" aria-label="צבע עיניים"></button>
 <script>
@@ -342,9 +346,54 @@ function phoneCommand(txt) {
   return true;
 }
 
+let pendingCall = null;
+function askSmart(text) {
+  if (!window.CarBotNative || !window.CarBotNative.askSmart) return false;
+  if (!window.CarBotNative.askSmart(text)) return false;
+  react('whatNow', 8000);
+  return true;
+}
+// answer from Gemini: a face that fits, and maybe an action
+function onSmart(raw) {
+  const a = JSON.parse(raw);
+  markActive();
+  if (a.error !== undefined) { react('dunno', 3000); return; }
+  react('happy', 4500);
+  if (window.showFace) showFace(FACES[a.face] || FACES.think, 4500);
+  const arg = String(a.arg || '').trim();
+  if (a.action === 'time') clockUntil = performance.now() + 5000;
+  if (!arg) return;
+  if (a.action === 'open') {
+    const target = TARGETS.find(([, re]) => re.test(arg));
+    if (target) window.CarBotNative.openTarget(target[0]);
+    else if (!window.CarBotNative.openAppByName(arg)) react('dunno', 3000);
+  }
+  if (a.action === 'navigate' || a.action === 'search') window.CarBotNative.phone(a.action, arg);
+  // a call suggested by the model waits for "תאשר"
+  if (a.action === 'call') {
+    pendingCall = { arg, until: performance.now() + 15000 };
+    react('whatNow', 8000);
+  }
+}
+
 function handleVoice(raw) {
-  const txt = String(raw || '').trim();
+  let txt = String(raw || '').trim();
   if (!txt) return;
+  if (pendingCall && /^תאשרי?$/.test(txt)) {
+    const { arg, until } = pendingCall;
+    pendingCall = null;
+    if (performance.now() < until) {
+      const digits = arg.replace(/[\s\-()]/g, '');
+      phoneAction(/^[+]?\d+$/.test(digits) ? 'number' : 'name', /^[+]?\d+$/.test(digits) ? digits : arg);
+    }
+    return;
+  }
+  // "בוט ..." talks to the smart side with free wording
+  const wake = txt.match(/^(?:היי )?בוט[ ,]+(.+)/);
+  if (wake) {
+    txt = wake[1];
+    if (!ADDRESS.test(txt) && !/מה השעה/.test(txt) && askSmart(txt)) { markActive(); return; }
+  }
   // turning the microphone off works in every state
   if (/(תסגור|תסגרי|תסגרו|תכבה|תכבי|תכבו|סגור|כבה)\s+(את\s+)?(ה)?מי?קרו?פון/.test(txt)) {
     markActive();
@@ -471,7 +520,7 @@ function handleVoice(raw) {
     mood = 'scary';
     manualUntil = now + 3500;
     cheer('אמאלה תוריד רגל מהגז!', 2200, true);
-  } else {
+  } else if (!askSmart(txt)) {
     lockedDone = false;
     mood = 'dunno';
     manualUntil = now + 3000;
@@ -877,5 +926,6 @@ function loop(now) {
 requestAnimationFrame(loop);
 </script>
 <script src="faces.js"></script>
+<script src="reactions.js"></script>
 </body>
 </html>

@@ -38,6 +38,9 @@ class CarBridge(
     }
 
     @JavascriptInterface
+    fun micOn(): Boolean = VoiceListener.enabled
+
+    @JavascriptInterface
     fun settings() {
         main.post { (context as? MainActivity)?.showKeyDialog() }
     }
